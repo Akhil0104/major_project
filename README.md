@@ -158,7 +158,7 @@ The repository includes a complete [render.yaml](render.yaml) Blueprint that pro
 1. In the Render Dashboard, choose **New + → Blueprint** and connect `https://github.com/Akhil0104/major_project` (`main` branch).
 2. Render creates `bizmind-db`, `bizmind-api`, and `bizmind-web`, automatically wiring `DATABASE_URL` from `bizmind-db` and generating `BIZMIND_JWT_SECRET`.
 3. Once the services are created and you have their assigned `*.onrender.com` URLs, set the cross-service environment variables:
-   - On **`bizmind-web`**: set `VITE_API_BASE_URL` to your backend URL with `/api/v1` (e.g. `https://bizmind-api-roe5.onrender.com/api/v1`), then trigger a manual redeploy of `bizmind-web` so Vite bakes the URL into `dist/`.
+   - On **`bizmind-web`**: set `VITE_API_BASE_URL` to your backend URL with `/api/v1` (e.g. `https://major-project-oal3.onrender.com/api/v1`), then trigger a manual redeploy of `bizmind-web` so Vite bakes the URL into `dist/`.
    - On **`bizmind-api`**: set `BIZMIND_CORS_ORIGINS` to your frontend origin as a JSON array or comma-separated HTTPS origin (e.g. `["https://bizmind-web.onrender.com"]`).
 
 ### 2. Service Settings Reference
@@ -190,7 +190,7 @@ The repository includes a complete [render.yaml](render.yaml) Blueprint that pro
 | `bizmind-api` | `BIZMIND_LLM_MODEL` | No | Model name when `BIZMIND_LLM_BASE_URL` is configured |
 | `bizmind-api` | `BIZMIND_LLM_API_KEY` | No | Provider API key when `BIZMIND_LLM_BASE_URL` is configured |
 | `bizmind-api` | `BIZMIND_SMTP_*` | No | Optional SMTP (`HOST`, `PORT`, `USERNAME`, `PASSWORD`, `FROM`, `USE_TLS`) for email verification, password reset, and 2FA OTP |
-| `bizmind-web` | `VITE_API_BASE_URL` | Yes | Deployed backend URL + `/api/v1`, e.g. `https://bizmind-api-roe5.onrender.com/api/v1` |
+| `bizmind-web` | `VITE_API_BASE_URL` | Yes | Deployed backend URL + `/api/v1`, e.g. `https://major-project-oal3.onrender.com/api/v1` |
 
 ### 4. Database Migrations & Ollama Behavior on Render
 
