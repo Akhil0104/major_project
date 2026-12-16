@@ -36,3 +36,10 @@ def test_readiness_endpoint_reports_database_failure(client: TestClient) -> None
 
     assert response.status_code == 503
     assert response.json()["detail"] == "Database readiness check failed."
+
+
+def test_unknown_api_route_returns_404(client: TestClient) -> None:
+    response = client.get("/api/v1/nonexistent-endpoint")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Not Found"}
