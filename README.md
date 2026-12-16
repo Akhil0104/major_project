@@ -29,8 +29,8 @@ BizMind/
 │   │   ├── schemas/             # Pydantic request/response schemas
 │   │   ├── services/            # Deterministic business, analytics, forecast, and AI services
 │   │   └── main.py              # FastAPI application entrypoint
-│   ├── migrations/              # Alembic revisions 0001 through 0012_supplier_catalog_po
-│   ├── tests/                   # Pytest suite (21 test files, 112 tests)
+│   ├── migrations/              # Alembic revisions 0001 through 0013_auth_otp_two_factor
+│   ├── tests/                   # Pytest suite (25 test modules)
 │   ├── .env.example
 │   ├── alembic.ini
 │   └── pyproject.toml
@@ -59,11 +59,11 @@ BizMind/
 - **LangGraph Copilot** (`backend/app/agents/copilot.py`): A single compiled `StateGraph` (`retrieve_sales_evidence` → `generate_grounded_answer`) that queries verified PostgreSQL service outputs across 9 domains (`sales`, `orders`, `inventory`, `waste`, `expenses`, `menu`, `forecast`, `procurement`, `intelligence`) and passes them to an OpenAI-compatible `/chat/completions` endpoint (`temperature=0`).
 - **Deterministic Intelligence & Fallback**: `build_intelligence_radar` and `build_recommendations` (`backend/app/services/intelligence.py`) compute rule-based operational signals (including branch-scoped forecast readiness and overdue POs). `POST /copilot/insights` and `POST /analytics/ai-report` work deterministically from PostgreSQL even when no external LLM model is reachable.
 - **Not implemented**: There are no separate communicating autonomous sub-agents, no vector/embedding RAG store, and no PDF report export.
-- **Development placeholders**: `/users`, `/notifications`, `/settings`, and `/profile` render `DevelopmentPage` placeholders in the frontend.
+- **Administration & Readiness Pages**: `/profile`, `/settings` (owner restaurant configuration + `/api/v1/ready` readiness check), `/users` (authenticated membership & backend role definitions), and `/notifications` (Intelligence Radar operational alerts). Team directory/invitation and personal notification inbox endpoints remain unimplemented on the backend.
 
 ## Backend setup (Windows PowerShell)
 
-Requirements: Python 3.12+ and PostgreSQL (verified with PostgreSQL 17).
+Requirements: Python 3.12+ and PostgreSQL (verified with PostgreSQL 17). Standard `postgres://` and `postgresql://` database URLs are normalized to SQLAlchemy's installed `postgresql+psycopg` driver.
 
 ```powershell
 cd backend
@@ -104,9 +104,31 @@ pytest
 
 To include PostgreSQL migration and row-locking tests locally, set `BIZMIND_TEST_DATABASE_URL` to a disposable PostgreSQL database before running `pytest` (never point it at a production database).
 
+### Opt-in local demo workspace (`Spice & Ember Kitchen`)
+
+`backend/scripts/seed_demo_workspace.py` seeds a deterministic synthetic restaurant (`Spice & Ember Kitchen`) with 2 active branches (`Midtown Flagship` and `Harborfront Express`), 30 days of completed orders & sales lines, Stars/Plowhorses/Puzzles/Dogs menu items with recipes, branch inventory with low-stock scenarios, suppliers, multi-state purchase orders, waste records, and operational expenses.
+
+Prerequisites:
+1. Run against a local `localhost`/`127.0.0.1`/SQLite database only (production/staging environments and non-local DB hosts are automatically rejected).
+2. Run `alembic upgrade head` first.
+3. Configure local demo credentials in PowerShell (minimum 12-character password):
+
+```powershell
+cd backend
+$env:BIZMIND_DEMO_EMAIL="demo.owner@spiceandember.local"
+$env:BIZMIND_DEMO_PASSWORD="ReplaceWithLocalDemoPassword123!"
+.\.venv\Scripts\python.exe -m scripts.seed_demo_workspace --confirm-demo-seed
+```
+
+The command is idempotent (re-running skips creation if `"Spice & Ember Kitchen"` already exists). To safely reset and recreate **only** `"Spice & Ember Kitchen"` without touching other tenants or users:
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.seed_demo_workspace --confirm-demo-seed --reset-demo
+```
+
 ## Frontend setup (Windows PowerShell)
 
-Requirements: Node.js 20+.
+Requirements: Node.js 20.19+ or 22.12+.
 
 ```powershell
 cd frontend
@@ -124,11 +146,54 @@ npm test -- --run --maxWorkers=1
 npm run build
 ```
 
-## Deployment
+## Deployment (Render)
 
-- `render.yaml` deploys the FastAPI service from `backend/` with `BIZMIND_ENVIRONMENT=production`, requiring:
-  - `DATABASE_URL` using `postgresql+psycopg://...`
-  - `BIZMIND_JWT_SECRET` with at least 32 characters
-  - `BIZMIND_CORS_ORIGINS` as a JSON array of HTTPS origins only (e.g. `["https://app.example.com"]`)
-- `frontend/vercel.json` configures SPA fallback routing on Vercel; set `VITE_API_BASE_URL` to your deployed HTTPS API base URL (e.g. `https://api.example.com/api/v1`).
-- Store all production secrets in your hosting provider's environment settings and configure TLS termination and automated PostgreSQL backups (`pg_dump` or managed snapshots).
+The repository includes a complete [render.yaml](render.yaml) Blueprint that provisions:
+1. **`bizmind-db`** — Render Managed PostgreSQL database.
+2. **`bizmind-api`** — FastAPI Web Service (`rootDir: backend`).
+3. **`bizmind-web`** — React + Vite Static Site (`rootDir: frontend`) with SPA rewrite routing (`/*` → `/index.html`).
+
+### 1. Deploy with Render Blueprint (`render.yaml`)
+
+1. In the Render Dashboard, choose **New + → Blueprint** and connect `https://github.com/Akhil0104/major_project` (`main` branch).
+2. Render creates `bizmind-db`, `bizmind-api`, and `bizmind-web`, automatically wiring `DATABASE_URL` from `bizmind-db` and generating `BIZMIND_JWT_SECRET`.
+3. Once the services are created and you have their assigned `*.onrender.com` URLs, set the cross-service environment variables:
+   - On **`bizmind-web`**: set `VITE_API_BASE_URL` to your backend URL with `/api/v1` (e.g. `https://bizmind-api.onrender.com/api/v1`), then trigger a manual redeploy of `bizmind-web` so Vite bakes the URL into `dist/`.
+   - On **`bizmind-api`**: set `BIZMIND_CORS_ORIGINS` to your frontend origin as a JSON array or comma-separated HTTPS origin (e.g. `["https://bizmind-web.onrender.com"]`).
+
+### 2. Service Settings Reference
+
+#### Backend (`bizmind-api`)
+- **Runtime:** Python (`PYTHON_VERSION=3.12.10`)
+- **Root Directory:** `backend`
+- **Build Command:** `pip install .`
+- **Start Command:** `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+- **Health Check Path:** `/api/v1/ready` (verifies database connectivity via `SELECT 1`; `/api/v1/health` is also available for liveness)
+
+#### Frontend (`bizmind-web`)
+- **Type:** Static Site (`NODE_VERSION=22.12.0`)
+- **Root Directory:** `frontend`
+- **Build Command:** `npm ci && npm run build`
+- **Publish Directory:** `dist`
+- **Rewrite Rule:** `/*` → `/index.html` (for React Router client-side routes)
+
+### 3. Production Environment Variables
+
+| Service | Variable | Required | Notes |
+| --- | --- | --- | --- |
+| `bizmind-api` | `BIZMIND_ENVIRONMENT` | Yes | Set to `production` |
+| `bizmind-api` | `DATABASE_URL` | Yes | Auto-wired from `bizmind-db` (`postgres://` / `postgresql://` is normalized to `postgresql+psycopg://`) |
+| `bizmind-api` | `BIZMIND_JWT_SECRET` | Yes | At least 32 characters (auto-generated by `render.yaml`) |
+| `bizmind-api` | `BIZMIND_CORS_ORIGINS` | Yes | HTTPS origins only, e.g. `["https://bizmind-web.onrender.com"]` |
+| `bizmind-api` | `BIZMIND_API_PREFIX` | No | Defaults to `/api/v1` |
+| `bizmind-api` | `BIZMIND_LLM_BASE_URL` | No | Remote OpenAI-compatible HTTPS `/v1` URL (localhost Ollama is ignored in `production`) |
+| `bizmind-api` | `BIZMIND_LLM_MODEL` | No | Model name when `BIZMIND_LLM_BASE_URL` is configured |
+| `bizmind-api` | `BIZMIND_LLM_API_KEY` | No | Provider API key when `BIZMIND_LLM_BASE_URL` is configured |
+| `bizmind-api` | `BIZMIND_SMTP_*` | No | Optional SMTP (`HOST`, `PORT`, `USERNAME`, `PASSWORD`, `FROM`, `USE_TLS`) for email verification, password reset, and 2FA OTP |
+| `bizmind-web` | `VITE_API_BASE_URL` | Yes | Deployed backend URL + `/api/v1`, e.g. `https://bizmind-api.onrender.com/api/v1` |
+
+### 4. Database Migrations & Ollama Behavior on Render
+
+- **Database migrations:** `alembic upgrade head` runs in `bizmind-api`'s `startCommand` before `uvicorn` starts, applying all revisions (`0001` through `0013_auth_otp_two_factor`).
+- **Ollama / AI Copilot:** Localhost Ollama (`http://localhost:11434/v1`) is not reachable inside Render containers. In `production`, local LLM hosts are treated as unconfigured so `POST /api/v1/restaurants/{id}/copilot/insights` and `POST /api/v1/restaurants/{id}/analytics/ai-report` immediately use deterministic PostgreSQL-backed fallbacks without timing out, while `POST /api/v1/restaurants/{id}/copilot/chat` requires a remote OpenAI-compatible HTTPS endpoint.
+- Store all production secrets in Render's environment settings and enable automated PostgreSQL backups (`pg_dump` or Render managed snapshots).

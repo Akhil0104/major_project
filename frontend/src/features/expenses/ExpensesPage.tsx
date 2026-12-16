@@ -18,7 +18,6 @@ import {
   FilterDropdown,
   FormInput,
   FormSelect,
-  LoadingState,
   Modal,
   PageHeader,
   PrimaryButton,
@@ -29,6 +28,8 @@ import {
   type DataTableColumn,
   type DateRangePreset,
 } from '../../components/ui'
+import { StaggerContainer, StaggerItem } from '../../components/MotionPrimitives'
+import { KpiCardSkeleton, TableSkeleton } from '../../components/Skeletons'
 import { formatMoney, formatPercent, isValidPositiveDecimal } from '../menu/menuEngineering'
 import { dashboardDateRanges } from '../shared/dateRange'
 import { useWorkspace } from '../workspace/useWorkspace'
@@ -299,7 +300,16 @@ function ExpensesPage() {
       />
 
       {loading && !summary ? (
-        <LoadingState label="Loading expense summary..." />
+        <div aria-label="Loading expense summary..." className="space-y-6" role="status">
+          <span className="sr-only">Loading expense summary...</span>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <KpiCardSkeleton />
+            <KpiCardSkeleton />
+            <KpiCardSkeleton />
+            <KpiCardSkeleton />
+          </div>
+          <TableSkeleton columns={5} rows={5} />
+        </div>
       ) : error ? (
         <ErrorState
           message={error}
@@ -311,29 +321,37 @@ function ExpensesPage() {
         />
       ) : summary ? (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard
-              icon={<Receipt aria-hidden="true" size={18} />}
-              label="Total expenses"
-              value={formatMoney(summary.currency, summary.total_expenses)}
-            />
-            <StatCard
-              icon={<TrendingDown aria-hidden="true" size={18} />}
-              label="Ingredient waste cost"
-              value={formatMoney(summary.currency, summary.waste_cost)}
-            />
-            <StatCard
-              icon={<CircleDollarSign aria-hidden="true" size={18} />}
-              label="Sales revenue"
-              value={formatMoney(summary.currency, summary.sales_revenue)}
-            />
-            <StatCard
-              icon={<CircleDollarSign aria-hidden="true" size={18} />}
-              label="Net operating result"
-              tone={Number(summary.net_operating_result) >= 0 ? 'success' : 'warning'}
-              value={formatMoney(summary.currency, summary.net_operating_result)}
-            />
-          </div>
+          <StaggerContainer className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StaggerItem>
+              <StatCard
+                icon={<Receipt aria-hidden="true" size={18} />}
+                label="Total expenses"
+                value={formatMoney(summary.currency, summary.total_expenses)}
+              />
+            </StaggerItem>
+            <StaggerItem>
+              <StatCard
+                icon={<TrendingDown aria-hidden="true" size={18} />}
+                label="Ingredient waste cost"
+                value={formatMoney(summary.currency, summary.waste_cost)}
+              />
+            </StaggerItem>
+            <StaggerItem>
+              <StatCard
+                icon={<CircleDollarSign aria-hidden="true" size={18} />}
+                label="Sales revenue"
+                value={formatMoney(summary.currency, summary.sales_revenue)}
+              />
+            </StaggerItem>
+            <StaggerItem>
+              <StatCard
+                icon={<CircleDollarSign aria-hidden="true" size={18} />}
+                label="Net operating result"
+                tone={Number(summary.net_operating_result) >= 0 ? 'success' : 'warning'}
+                value={formatMoney(summary.currency, summary.net_operating_result)}
+              />
+            </StaggerItem>
+          </StaggerContainer>
 
           <section className="rounded-2xl border border-bm-border bg-white p-5 shadow-bm-card">
             <div className="mb-4 flex flex-wrap items-end gap-3">

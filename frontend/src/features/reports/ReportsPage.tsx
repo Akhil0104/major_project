@@ -1,5 +1,6 @@
 import { Download, FileSpreadsheet, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { getApiErrorMessage } from '../../api/client'
 import { exportSalesReportCsv, getSales, getSalesAnalytics } from '../../api/salesApi'
 import type {
@@ -14,7 +15,6 @@ import {
   ErrorState,
   FilterDropdown,
   FormInput,
-  LoadingState,
   PageHeader,
   PrimaryButton,
   SecondaryButton,
@@ -22,6 +22,7 @@ import {
   ToastNotification,
   type DateRangePreset,
 } from '../../components/ui'
+import { TableSkeleton } from '../../components/Skeletons'
 import { formatDecimal, formatMoney, formatPercent } from '../menu/menuEngineering'
 import { dashboardDateRanges } from '../shared/dateRange'
 import { useWorkspace } from '../workspace/useWorkspace'
@@ -280,7 +281,7 @@ function ReportsPage() {
       </section>
 
       {loading ? (
-        <LoadingState label="Preparing report preview..." />
+        <TableSkeleton columns={6} label="Preparing report preview..." rows={5} />
       ) : error ? (
         <ErrorState message={error} onRetry={handleRetry} title="Could not generate report" />
       ) : (
@@ -296,7 +297,21 @@ function ReportsPage() {
           {reportType === 'sales_lines' ? (
             salesLines.length === 0 ? (
               <EmptyState
+                action={
+                  <Link
+                    className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-bm-blue-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-bm-blue-800"
+                    to="/data"
+                  >
+                    Import sales data
+                  </Link>
+                }
                 description="No recorded sales lines match the selected report filters."
+                icon={FileSpreadsheet}
+                secondaryAction={
+                  <SecondaryButton onClick={handleRetry} type="button">
+                    Refresh report
+                  </SecondaryButton>
+                }
                 title="No sales lines to export"
               />
             ) : (

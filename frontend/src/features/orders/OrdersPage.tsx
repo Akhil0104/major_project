@@ -37,7 +37,6 @@ import {
   FilterDropdown,
   FormInput,
   FormSelect,
-  LoadingState,
   Modal,
   PageHeader,
   Pagination,
@@ -50,6 +49,8 @@ import {
   type DataTableColumn,
   type DateRangePreset,
 } from '../../components/ui'
+import { StaggerContainer, StaggerItem } from '../../components/MotionPrimitives'
+import { TableSkeleton } from '../../components/Skeletons'
 import {
   formatMoney,
   isValidNonNegativeDecimal,
@@ -386,40 +387,48 @@ function OrdersPage() {
       )}
 
       {summary && (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard
-            detail={`${summary.completed_orders} completed · ${summary.cancelled_orders} cancelled`}
-            icon={<ShoppingBasket aria-hidden="true" size={18} />}
-            label="Total orders"
-            value={summary.total_orders}
-          />
-          <StatCard
-            detail="Orders ready for editing or completion"
-            icon={<ClipboardList aria-hidden="true" size={18} />}
-            label="Open orders"
-            tone={summary.open_orders > 0 ? 'warning' : 'default'}
-            value={summary.open_orders}
-          />
-          <StatCard
-            detail={
-              summary.net_revenue !== undefined
-                ? `Net sales ${formatMoney(summary.currency, summary.net_revenue)} · Tax ${formatMoney(summary.currency, summary.tax_total ?? '0')}`
-                : 'Revenue across completed orders (incl. tax & discounts)'
-            }
-            label="Completed revenue"
-            tone="success"
-            value={formatMoney(summary.currency, summary.completed_revenue)}
-          />
-          <StatCard
-            detail="Completed revenue ÷ completed orders"
-            label="Average order value"
-            value={
-              summary.average_order_value !== null
-                ? formatMoney(summary.currency, summary.average_order_value)
-                : 'Unavailable'
-            }
-          />
-        </div>
+        <StaggerContainer className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StaggerItem>
+            <StatCard
+              detail={`${summary.completed_orders} completed · ${summary.cancelled_orders} cancelled`}
+              icon={<ShoppingBasket aria-hidden="true" size={18} />}
+              label="Total orders"
+              value={summary.total_orders}
+            />
+          </StaggerItem>
+          <StaggerItem>
+            <StatCard
+              detail="Orders ready for editing or completion"
+              icon={<ClipboardList aria-hidden="true" size={18} />}
+              label="Open orders"
+              tone={summary.open_orders > 0 ? 'warning' : 'default'}
+              value={summary.open_orders}
+            />
+          </StaggerItem>
+          <StaggerItem>
+            <StatCard
+              detail={
+                summary.net_revenue !== undefined
+                  ? `Net sales ${formatMoney(summary.currency, summary.net_revenue)} · Tax ${formatMoney(summary.currency, summary.tax_total ?? '0')}`
+                  : 'Revenue across completed orders (incl. tax & discounts)'
+              }
+              label="Completed revenue"
+              tone="success"
+              value={formatMoney(summary.currency, summary.completed_revenue)}
+            />
+          </StaggerItem>
+          <StaggerItem>
+            <StatCard
+              detail="Completed revenue ÷ completed orders"
+              label="Average order value"
+              value={
+                summary.average_order_value !== null
+                  ? formatMoney(summary.currency, summary.average_order_value)
+                  : 'Unavailable'
+              }
+            />
+          </StaggerItem>
+        </StaggerContainer>
       )}
 
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -482,7 +491,7 @@ function OrdersPage() {
       </div>
 
       {loading && orders.length === 0 ? (
-        <LoadingState label="Loading orders..." />
+        <TableSkeleton columns={6} label="Loading orders..." rows={5} />
       ) : error ? (
         <ErrorState message={error} onRetry={handleRetry} title="Could not load orders" />
       ) : orders.length === 0 ? (
@@ -495,8 +504,16 @@ function OrdersPage() {
               </PrimaryButton>
             ) : undefined
           }
-          description={`No orders recorded in ${restaurant.name} for the selected period and branch filter.`}
+          description={`No orders recorded in ${restaurant.name} for the selected period and branch filter. Create a live order or import historical sales data.`}
           icon={ShoppingBasket}
+          secondaryAction={
+            <Link
+              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-bm-border bg-white px-4 py-2 text-sm font-semibold text-bm-text transition hover:bg-slate-50"
+              to="/data"
+            >
+              Import sales data
+            </Link>
+          }
           title="No orders yet"
         />
       ) : filteredOrders.length === 0 ? (

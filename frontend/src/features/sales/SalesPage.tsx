@@ -12,7 +12,6 @@ import {
   FilterDropdown,
   FormInput,
   FormSelect,
-  LoadingState,
   PageHeader,
   Pagination,
   PrimaryButton,
@@ -30,6 +29,8 @@ import {
   isValidNonNegativeDecimal,
   isValidPositiveDecimal,
 } from '../menu/menuEngineering'
+import { StaggerContainer, StaggerItem } from '../../components/MotionPrimitives'
+import { TableSkeleton } from '../../components/Skeletons'
 import { dashboardDateRanges } from '../shared/dateRange'
 import { useWorkspace } from '../workspace/useWorkspace'
 
@@ -318,31 +319,39 @@ function SalesPage() {
       )}
 
       {summary && (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard
-            detail="Net recorded sales total"
-            icon={<CircleDollarSign aria-hidden="true" size={18} />}
-            label="Total revenue"
-            tone="success"
-            value={formatMoney(summary.currency, summary.revenue)}
-          />
-          <StatCard
-            detail="Total item units across sales lines"
-            icon={<TrendingUp aria-hidden="true" size={18} />}
-            label="Units sold"
-            value={formatDecimal(summary.units_sold)}
-          />
-          <StatCard
-            detail="Individual line records in period"
-            label="Sales lines"
-            value={summary.sales_line_count}
-          />
-          <StatCard
-            detail="Most recent business date with sales"
-            label="Latest sales date"
-            value={summary.latest_business_date ?? 'No sales'}
-          />
-        </div>
+        <StaggerContainer className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StaggerItem>
+            <StatCard
+              detail="Net recorded sales total"
+              icon={<CircleDollarSign aria-hidden="true" size={18} />}
+              label="Total revenue"
+              tone="success"
+              value={formatMoney(summary.currency, summary.revenue)}
+            />
+          </StaggerItem>
+          <StaggerItem>
+            <StatCard
+              detail="Total item units across sales lines"
+              icon={<TrendingUp aria-hidden="true" size={18} />}
+              label="Units sold"
+              value={formatDecimal(summary.units_sold)}
+            />
+          </StaggerItem>
+          <StaggerItem>
+            <StatCard
+              detail="Individual line records in period"
+              label="Sales lines"
+              value={summary.sales_line_count}
+            />
+          </StaggerItem>
+          <StaggerItem>
+            <StatCard
+              detail="Most recent business date with sales"
+              label="Latest sales date"
+              value={summary.latest_business_date ?? 'No sales'}
+            />
+          </StaggerItem>
+        </StaggerContainer>
       )}
 
       {canManage && (
@@ -448,12 +457,20 @@ function SalesPage() {
         </div>
 
         {loading && salesLines.length === 0 ? (
-          <LoadingState label="Loading sales history..." />
+          <TableSkeleton columns={6} label="Loading sales history..." rows={5} />
         ) : error ? (
           <ErrorState message={error} onRetry={handleRetry} title="Could not load sales lines" />
         ) : salesLines.length === 0 ? (
           <EmptyState
-            description="No sales lines have been recorded for the selected date range and branch filter."
+            action={
+              <Link
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-bm-blue-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-bm-blue-800"
+                to="/data"
+              >
+                Import sales
+              </Link>
+            }
+            description="No sales lines have been recorded for the selected date range and branch filter. Import historical sales or enter a sale above."
             icon={CircleDollarSign}
             title="No recorded sales"
           />

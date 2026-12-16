@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
 import { AlertTriangle, X } from 'lucide-react'
+import { BIZMIND_EASE } from '../motionConfig'
 import { PrimaryButton, SecondaryButton } from './buttons'
 
 type ModalProps = {
@@ -75,53 +77,63 @@ export function Modal({
     }
   }, [open])
 
-  if (!open) return null
-
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
-      <button
-        aria-label="Close dialog"
-        className="absolute inset-0 bg-bm-navy-950/55"
-        onClick={onClose}
-        type="button"
-      />
-      <div
-        aria-labelledby={titleId}
-        aria-describedby={description ? descriptionId : undefined}
-        aria-modal="true"
-        className="relative z-10 max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-bm-border bg-white shadow-2xl"
-        ref={dialogRef}
-        role="dialog"
-        tabIndex={-1}
-      >
-        <div className="flex items-start justify-between gap-4 border-b border-bm-border px-5 py-4 sm:px-6">
-          <div>
-            <h2 className="text-lg font-semibold text-bm-text" id={titleId}>
-              {title}
-            </h2>
-            {description && (
-              <p className="mt-1 text-sm leading-5 text-bm-muted" id={descriptionId}>
-                {description}
-              </p>
-            )}
-          </div>
-          <button
+    <AnimatePresence>
+      {open && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
+          <motion.button
+            animate={{ opacity: 1 }}
             aria-label="Close dialog"
-            className="rounded-lg p-2 text-bm-muted transition hover:bg-bm-canvas hover:text-bm-text"
+            className="absolute inset-0 bg-bm-navy-950/55"
+            exit={{ opacity: 0 }}
+            initial={{ opacity: 0 }}
             onClick={onClose}
+            transition={{ duration: 0.14, ease: BIZMIND_EASE }}
             type="button"
+          />
+          <motion.div
+            animate={{ opacity: 1, scale: 1 }}
+            aria-labelledby={titleId}
+            aria-describedby={description ? descriptionId : undefined}
+            aria-modal="true"
+            className="relative z-10 max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-bm-border bg-white shadow-2xl"
+            exit={{ opacity: 0, scale: 0.97 }}
+            initial={{ opacity: 0, scale: 0.97 }}
+            ref={dialogRef}
+            role="dialog"
+            tabIndex={-1}
+            transition={{ duration: 0.16, ease: BIZMIND_EASE }}
           >
-            <X aria-hidden="true" size={18} />
-          </button>
+            <div className="flex items-start justify-between gap-4 border-b border-bm-border px-5 py-4 sm:px-6">
+              <div>
+                <h2 className="text-lg font-semibold text-bm-text" id={titleId}>
+                  {title}
+                </h2>
+                {description && (
+                  <p className="mt-1 text-sm leading-5 text-bm-muted" id={descriptionId}>
+                    {description}
+                  </p>
+                )}
+              </div>
+              <button
+                aria-label="Close dialog"
+                className="rounded-lg p-2 text-bm-muted transition hover:bg-bm-canvas hover:text-bm-text"
+                onClick={onClose}
+                type="button"
+              >
+                <X aria-hidden="true" size={18} />
+              </button>
+            </div>
+            <div className="px-5 py-5 sm:px-6">{children}</div>
+            {footer && (
+              <div className="flex flex-wrap justify-end gap-2 border-t border-bm-border px-5 py-4 sm:px-6">
+                {footer}
+              </div>
+            )}
+          </motion.div>
         </div>
-        <div className="px-5 py-5 sm:px-6">{children}</div>
-        {footer && (
-          <div className="flex flex-wrap justify-end gap-2 border-t border-bm-border px-5 py-4 sm:px-6">
-            {footer}
-          </div>
-        )}
-      </div>
-    </div>
+      )}
+    </AnimatePresence>
   )
 }
 

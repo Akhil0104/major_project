@@ -30,6 +30,25 @@ class User(Base):
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     email: Mapped[str] = mapped_column(String(320), nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255))
+    email_verified: Mapped[bool] = mapped_column(
+        nullable=False,
+        default=False,
+        server_default=text("false"),
+    )
+    email_verified_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    two_factor_enabled: Mapped[bool] = mapped_column(
+        nullable=False,
+        default=False,
+        server_default=text("false"),
+    )
+    token_version: Mapped[int] = mapped_column(
+        nullable=False,
+        default=1,
+        server_default=text("1"),
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
@@ -64,6 +83,57 @@ class User(Base):
     )
     expenses_created: Mapped[list[Expense]] = relationship(back_populates="created_by")
     audit_records: Mapped[list[AuditRecord]] = relationship(back_populates="actor")
+    otp_challenges: Mapped[list[AuthOtpChallenge]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+
+class AuthOtpChallenge(Base):
+    __tablename__ = "auth_otp_challenges"
+    __table_args__ = (
+        CheckConstraint(
+            "purpose IN ('email_verification', 'password_reset', 'two_factor_login')",
+            name="ck_auth_otp_purpose",
+        ),
+        CheckConstraint("attempts >= 0", name="ck_auth_otp_attempts_nonnegative"),
+        CheckConstraint("max_attempts > 0", name="ck_auth_otp_max_attempts_positive"),
+        Index(
+            "ix_auth_otp_email_purpose_created",
+            "email_normalized",
+            "purpose",
+            "created_at",
+        ),
+        Index("ix_auth_otp_challenge_token_hash", "challenge_token_hash"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    user_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=True
+    )
+    email_normalized: Mapped[str] = mapped_column(String(320), nullable=False)
+    purpose: Mapped[str] = mapped_column(String(32), nullable=False)
+    challenge_token_hash: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    otp_hash: Mapped[str] = mapped_column(String(128), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    attempts: Mapped[int] = mapped_column(nullable=False, default=0, server_default=text("0"))
+    max_attempts: Mapped[int] = mapped_column(nullable=False, default=5, server_default=text("5"))
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_sent_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        nullable=False,
+        server_default=text("CURRENT_TIMESTAMP"),
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        nullable=False,
+        server_default=text("CURRENT_TIMESTAMP"),
+    )
+    user: Mapped[User | None] = relationship(back_populates="otp_challenges")
 
 
 class Role(Base):

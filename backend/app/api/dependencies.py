@@ -1,5 +1,4 @@
 from typing import Annotated
-from uuid import UUID
 
 import jwt
 from fastapi import Depends, HTTPException, status
@@ -10,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.db.models import User
 from app.db.session import get_db
-from app.services.auth import decode_access_token
+from app.services.auth import decode_access_token_claims
 
 bearer_scheme = HTTPBearer(auto_error=False)
 DatabaseSession = Annotated[Session, Depends(get_db)]
@@ -33,7 +32,7 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
     try:
-        user_id: UUID = decode_access_token(credentials.credentials, settings)
+        user_id, token_version = decode_access_token_claims(credentials.credentials, settings)
     except (jwt.InvalidTokenError, ValueError):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -42,7 +41,7 @@ def get_current_user(
         ) from None
 
     user = session.scalar(select(User).where(User.id == user_id))
-    if user is None:
+    if user is None or user.token_version != token_version:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="The access token is invalid or expired.",

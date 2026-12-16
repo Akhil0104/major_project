@@ -25,7 +25,6 @@ import {
   EmptyState,
   ErrorState,
   FilterDropdown,
-  LoadingState,
   PageHeader,
   SearchBar,
   SecondaryButton,
@@ -34,6 +33,8 @@ import {
   type DataTableColumn,
   type DateRangePreset,
 } from '../../components/ui'
+import { StaggerContainer, StaggerItem } from '../../components/MotionPrimitives'
+import { ChartSkeleton, KpiCardSkeleton } from '../../components/Skeletons'
 import { dashboardDateRanges } from '../shared/dateRange'
 import { useWorkspace } from '../workspace/useWorkspace'
 import {
@@ -216,6 +217,11 @@ function MenuProfitabilityPage() {
       .map((item) => ({
         name: item.name,
         contribution: Number(item.estimated_contribution ?? 0),
+        unitsSold: Number(item.units_sold ?? 0),
+        quadrantLabel: item.menu_engineering_quadrant
+          ? getQuadrantMeta(item.menu_engineering_quadrant).label
+          : 'Unclassified',
+        marginPerUnit: item.contribution_per_unit ?? '0',
       }))
   }, [profitability])
 
@@ -347,7 +353,22 @@ function MenuProfitabilityPage() {
       )}
 
       {loading && !profitability ? (
-        <LoadingState label="Calculating menu profitability and engineering quadrants..." />
+        <div
+          aria-label="Calculating menu profitability and engineering quadrants..."
+          className="space-y-6"
+          role="status"
+        >
+          <span className="sr-only">
+            Calculating menu profitability and engineering quadrants...
+          </span>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <KpiCardSkeleton />
+            <KpiCardSkeleton />
+            <KpiCardSkeleton />
+            <KpiCardSkeleton />
+          </div>
+          <ChartSkeleton heightClass="h-64" />
+        </div>
       ) : error ? (
         <ErrorState
           message={error}
@@ -370,42 +391,50 @@ function MenuProfitabilityPage() {
         />
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard
-              detail={`${formatDecimal(profitability.total_units_sold ?? '0')} total units sold`}
-              icon={<CircleDollarSign aria-hidden="true" size={18} />}
-              label="Menu sales revenue"
-              value={formatMoney(restaurant.currency, profitability.total_sales_revenue ?? '0')}
-            />
-            <StatCard
-              detail="Weighted average food contribution margin across costed items"
-              icon={<TrendingUp aria-hidden="true" size={18} />}
-              label="Avg contribution / unit"
-              value={
-                profitability.average_contribution_per_unit !== null &&
-                profitability.average_contribution_per_unit !== undefined
-                  ? formatMoney(restaurant.currency, profitability.average_contribution_per_unit)
-                  : 'Unavailable'
-              }
-            />
-            <StatCard
-              detail="70% average popularity threshold for Menu Engineering"
-              icon={<Award aria-hidden="true" size={18} />}
-              label="Popularity benchmark"
-              value={
-                profitability.popularity_threshold_units !== null &&
-                profitability.popularity_threshold_units !== undefined
-                  ? `${formatDecimal(profitability.popularity_threshold_units)} units`
-                  : 'Unavailable'
-              }
-            />
-            <StatCard
-              detail="Menu items missing linked recipe ingredients"
-              label="Uncosted items"
-              tone={uncostedCount > 0 ? 'warning' : 'success'}
-              value={uncostedCount}
-            />
-          </div>
+          <StaggerContainer className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StaggerItem>
+              <StatCard
+                detail={`${formatDecimal(profitability.total_units_sold ?? '0')} total units sold`}
+                icon={<CircleDollarSign aria-hidden="true" size={18} />}
+                label="Menu sales revenue"
+                value={formatMoney(restaurant.currency, profitability.total_sales_revenue ?? '0')}
+              />
+            </StaggerItem>
+            <StaggerItem>
+              <StatCard
+                detail="Weighted average food contribution margin across costed items"
+                icon={<TrendingUp aria-hidden="true" size={18} />}
+                label="Avg contribution / unit"
+                value={
+                  profitability.average_contribution_per_unit !== null &&
+                  profitability.average_contribution_per_unit !== undefined
+                    ? formatMoney(restaurant.currency, profitability.average_contribution_per_unit)
+                    : 'Unavailable'
+                }
+              />
+            </StaggerItem>
+            <StaggerItem>
+              <StatCard
+                detail="70% average popularity threshold for Menu Engineering"
+                icon={<Award aria-hidden="true" size={18} />}
+                label="Popularity benchmark"
+                value={
+                  profitability.popularity_threshold_units !== null &&
+                  profitability.popularity_threshold_units !== undefined
+                    ? `${formatDecimal(profitability.popularity_threshold_units)} units`
+                    : 'Unavailable'
+                }
+              />
+            </StaggerItem>
+            <StaggerItem>
+              <StatCard
+                detail="Menu items missing linked recipe ingredients"
+                label="Uncosted items"
+                tone={uncostedCount > 0 ? 'warning' : 'success'}
+                value={uncostedCount}
+              />
+            </StaggerItem>
+          </StaggerContainer>
 
           <section aria-labelledby="menu-engineering-heading" className="space-y-4">
             <div>
@@ -477,12 +506,25 @@ function MenuProfitabilityPage() {
                     />
                     <Tooltip
                       contentStyle={{ border: '1px solid #e2e8f0', borderRadius: 12, fontSize: 12 }}
-                      formatter={(value) => [
-                        formatMoney(restaurant.currency, String(value)),
-                        'Est. contribution',
-                      ]}
+                      formatter={(value, _name, item) => {
+                        const row = item?.payload as
+                          | { quadrantLabel?: string; unitsSold?: number; marginPerUnit?: string }
+                          | undefined
+                        const metaText = row
+                          ? ` (${row.quadrantLabel ?? ''} · ${row.unitsSold ?? 0} sold · ${formatMoney(restaurant.currency, row.marginPerUnit ?? '0')}/unit)`
+                          : ''
+                        return [
+                          `${formatMoney(restaurant.currency, String(value ?? 0))}${metaText}`,
+                          'Est. contribution',
+                        ]
+                      }}
                     />
-                    <Bar dataKey="contribution" fill="#2563eb" radius={[0, 6, 6, 0]} />
+                    <Bar
+                      animationDuration={450}
+                      dataKey="contribution"
+                      fill="#2563eb"
+                      radius={[0, 6, 6, 0]}
+                    />
                   </BarChart>
                 </ResponsiveContainer>
               </div>

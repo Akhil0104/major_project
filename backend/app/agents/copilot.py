@@ -2,6 +2,7 @@ import logging
 from datetime import date
 from decimal import Decimal
 from typing import Any, TypedDict
+from urllib.parse import urlsplit
 from uuid import UUID
 
 import httpx
@@ -44,6 +45,23 @@ def _format_decimal(value: Decimal) -> str:
     return format(value, "f")
 
 
+def _sanitize_llm_base_url(base_url: str | None) -> str:
+    """Return scheme, host, port, and path only—never credentials, query strings, or fragments."""
+    if not base_url:
+        return "unconfigured"
+    parsed = urlsplit(base_url.strip())
+    if not parsed.scheme or not parsed.hostname:
+        return "invalid-url"
+    host = f"[{parsed.hostname}]" if ":" in parsed.hostname else parsed.hostname
+    netloc = f"{host}:{parsed.port}" if parsed.port is not None else host
+    path = parsed.path.rstrip("/")
+    return f"{parsed.scheme}://{netloc}{path}"
+
+
+def _http_status_category(status_code: int) -> str:
+    return f"{status_code // 100}xx"
+
+
 async def _complete_with_provider(
     question: str,
     history: list[dict[str, str]],
@@ -51,11 +69,21 @@ async def _complete_with_provider(
     settings: Settings,
 ) -> str:
     if not settings.is_llm_provider_configured:
+        logger.warning(
+            "Copilot LLM request aborted: provider is not configured.",
+            extra={
+                "event": "copilot.llm.not_configured",
+                "llm_model": settings.llm_model or "unconfigured",
+                "llm_base_url": _sanitize_llm_base_url(settings.llm_base_url),
+            },
+        )
         raise LLMProviderNotConfiguredError("The copilot LLM provider is not configured.")
     assert settings.llm_base_url is not None
     assert settings.llm_model is not None
     assert settings.llm_api_key is not None
 
+    sanitized_base_url = _sanitize_llm_base_url(settings.llm_base_url)
+    domains = list(evidence.get("domains", []))
     url = f"{settings.llm_base_url.rstrip('/')}/chat/completions"
     payload = {
         "model": settings.llm_model,
@@ -83,6 +111,16 @@ async def _complete_with_provider(
         ],
     }
 
+    logger.info(
+        "Starting copilot LLM request.",
+        extra={
+            "event": "copilot.llm.request.start",
+            "llm_model": settings.llm_model,
+            "llm_base_url": sanitized_base_url,
+            "evidence_domains": domains,
+        },
+    )
+
     try:
         async with httpx.AsyncClient(timeout=20) as client:
             response = await client.post(
@@ -90,15 +128,81 @@ async def _complete_with_provider(
                 json=payload,
                 headers={"Authorization": f"Bearer {settings.llm_api_key.get_secret_value()}"},
             )
+            status_category = _http_status_category(response.status_code)
             response.raise_for_status()
-            content = response.json()["choices"][0]["message"]["content"]
+            body = response.json()
+            if not isinstance(body, dict):
+                raise ValueError("Provider returned a non-object JSON payload.")
+            choices = body.get("choices")
+            if not isinstance(choices, list) or not choices:
+                raise KeyError("choices")
+            first_choice = choices[0]
+            if not isinstance(first_choice, dict):
+                raise TypeError("Provider choice entry is not an object.")
+            message = first_choice.get("message")
+            if not isinstance(message, dict):
+                raise KeyError("message")
+            content = message.get("content")
             if not isinstance(content, str) or not content.strip():
                 raise ValueError("Provider returned an empty answer.")
+            logger.info(
+                "Completed copilot LLM request.",
+                extra={
+                    "event": "copilot.llm.request.complete",
+                    "llm_model": settings.llm_model,
+                    "llm_base_url": sanitized_base_url,
+                    "evidence_domains": domains,
+                    "http_status_category": status_category,
+                },
+            )
             return content.strip()
     except httpx.HTTPStatusError as error:
+        status_code = error.response.status_code
+        status_category = _http_status_category(status_code)
         logger.error(
-            "Configured LLM provider returned HTTP %s.",
-            error.response.status_code,
+            "Configured LLM provider returned HTTP %s (%s).",
+            status_code,
+            status_category,
+            extra={
+                "event": "copilot.llm.request.http_error",
+                "llm_model": settings.llm_model,
+                "llm_base_url": sanitized_base_url,
+                "evidence_domains": domains,
+                "http_status_category": status_category,
+                "failure_type": "http_error",
+            },
+        )
+        raise LLMProviderError(
+            "The configured LLM provider could not complete the request."
+        ) from error
+    except httpx.TimeoutException as error:
+        logger.error(
+            "Configured LLM provider request timed out (%s).",
+            type(error).__name__,
+            extra={
+                "event": "copilot.llm.request.timeout",
+                "llm_model": settings.llm_model,
+                "llm_base_url": sanitized_base_url,
+                "evidence_domains": domains,
+                "http_status_category": "none",
+                "failure_type": "timeout",
+            },
+        )
+        raise LLMProviderError(
+            "The configured LLM provider could not complete the request."
+        ) from error
+    except httpx.ConnectError as error:
+        logger.error(
+            "Configured LLM provider connection failed (%s).",
+            type(error).__name__,
+            extra={
+                "event": "copilot.llm.request.connection_error",
+                "llm_model": settings.llm_model,
+                "llm_base_url": sanitized_base_url,
+                "evidence_domains": domains,
+                "http_status_category": "none",
+                "failure_type": "connection_error",
+            },
         )
         raise LLMProviderError(
             "The configured LLM provider could not complete the request."
@@ -107,14 +211,30 @@ async def _complete_with_provider(
         logger.error(
             "Configured LLM provider request failed (%s).",
             type(error).__name__,
+            extra={
+                "event": "copilot.llm.request.transport_error",
+                "llm_model": settings.llm_model,
+                "llm_base_url": sanitized_base_url,
+                "evidence_domains": domains,
+                "http_status_category": "none",
+                "failure_type": "transport_error",
+            },
         )
         raise LLMProviderError(
             "The configured LLM provider could not complete the request."
         ) from error
     except (ValueError, KeyError, IndexError, TypeError) as error:
         logger.error(
-            "Configured LLM provider returned an invalid response (%s).",
+            "Configured LLM provider returned an empty or malformed response (%s).",
             type(error).__name__,
+            extra={
+                "event": "copilot.llm.request.invalid_response",
+                "llm_model": settings.llm_model,
+                "llm_base_url": sanitized_base_url,
+                "evidence_domains": domains,
+                "http_status_category": "2xx",
+                "failure_type": "invalid_response",
+            },
         )
         raise LLMProviderError(
             "The configured LLM provider could not complete the request."
@@ -273,6 +393,14 @@ def build_deterministic_copilot_answer(
     evidence = _collect_verified_evidence(
         session, restaurant_id, start_date, end_date, branch_id=branch_id
     )
+    logger.info(
+        "Activated deterministic PostgreSQL copilot fallback.",
+        extra={
+            "event": "copilot.deterministic_fallback.activated",
+            "evidence_domains": list(evidence.get("domains", [])),
+            "branch_scoped": branch_id is not None,
+        },
+    )
     q = question.lower()
     currency = evidence["currency"]
     period = f"{evidence['start_date']} to {evidence['end_date']}"
@@ -330,29 +458,57 @@ def build_deterministic_copilot_answer(
     }
 
 
-def build_copilot_graph(session: Session, settings: Settings):
-    def retrieve_sales_evidence(state: CopilotState) -> dict[str, dict[str, Any]]:
-        evidence = _collect_verified_evidence(
-            session,
-            state["restaurant_id"],
-            state["start_date"],
-            state["end_date"],
-            branch_id=state.get("branch_id"),
-        )
-        return {"evidence": evidence}
+def retrieve_sales_evidence(
+    session: Session, state: CopilotState
+) -> dict[str, dict[str, Any]]:
+    branch_id = state.get("branch_id")
+    logger.info(
+        "Retrieving verified operational evidence for copilot.",
+        extra={
+            "event": "copilot.evidence.retrieve.start",
+            "branch_scoped": branch_id is not None,
+        },
+    )
+    evidence = _collect_verified_evidence(
+        session,
+        state["restaurant_id"],
+        state["start_date"],
+        state["end_date"],
+        branch_id=branch_id,
+    )
+    logger.info(
+        "Retrieved verified operational evidence for copilot.",
+        extra={
+            "event": "copilot.evidence.retrieve.complete",
+            "evidence_domains": list(evidence.get("domains", [])),
+            "branch_scoped": branch_id is not None,
+        },
+    )
+    return {"evidence": evidence}
 
-    async def generate_grounded_answer(state: CopilotState) -> dict[str, str]:
-        answer = await _complete_with_provider(
-            state["question"],
-            state["history"],
-            state["evidence"],
-            settings,
-        )
-        return {"answer": answer}
+
+async def generate_grounded_answer(
+    settings: Settings, state: CopilotState
+) -> dict[str, str]:
+    answer = await _complete_with_provider(
+        state["question"],
+        state["history"],
+        state["evidence"],
+        settings,
+    )
+    return {"answer": answer}
+
+
+def build_copilot_graph(session: Session, settings: Settings):
+    def _retrieve_node(state: CopilotState) -> dict[str, dict[str, Any]]:
+        return retrieve_sales_evidence(session, state)
+
+    async def _generate_node(state: CopilotState) -> dict[str, str]:
+        return await generate_grounded_answer(settings, state)
 
     graph = StateGraph(CopilotState)
-    graph.add_node("retrieve_sales_evidence", retrieve_sales_evidence)
-    graph.add_node("generate_grounded_answer", generate_grounded_answer)
+    graph.add_node("retrieve_sales_evidence", _retrieve_node)
+    graph.add_node("generate_grounded_answer", _generate_node)
     graph.add_edge(START, "retrieve_sales_evidence")
     graph.add_edge("retrieve_sales_evidence", "generate_grounded_answer")
     graph.add_edge("generate_grounded_answer", END)

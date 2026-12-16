@@ -22,7 +22,6 @@ import {
   EmptyState,
   ErrorState,
   FilterDropdown,
-  LoadingState,
   PageHeader,
   Pagination,
   PrimaryButton,
@@ -32,6 +31,7 @@ import {
   ToastNotification,
   type DataTableColumn,
 } from '../../components/ui'
+import { TableSkeleton } from '../../components/Skeletons'
 import { recentDateRange } from '../shared/dateRange'
 import { formatRestaurantTimestamp } from '../workspace/restaurantValidation'
 import { useWorkspace } from '../workspace/useWorkspace'
@@ -425,7 +425,7 @@ function MenuPage() {
         </div>
 
         {catalogLoading && menuItems.length === 0 ? (
-          <LoadingState label="Loading menu items..." />
+          <TableSkeleton columns={5} label="Loading menu items..." rows={5} />
         ) : catalogError ? (
           <ErrorState
             message={catalogError}
@@ -443,7 +443,7 @@ function MenuPage() {
                   }}
                 >
                   <Plus aria-hidden="true" size={16} />
-                  Add your first menu item
+                  Create menu item
                 </PrimaryButton>
               ) : undefined
             }

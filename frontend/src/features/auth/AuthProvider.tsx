@@ -16,6 +16,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setToken(response.access_token)
         setUser(response.user)
       },
+      updateUser: (nextUser) => {
+        setUser(nextUser)
+      },
       signOut: () => {
         setAccessToken(null)
         setToken(null)

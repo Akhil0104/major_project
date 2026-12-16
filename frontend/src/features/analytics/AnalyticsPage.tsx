@@ -27,7 +27,6 @@ import {
   ErrorState,
   FilterDropdown,
   FormInput,
-  LoadingState,
   PageHeader,
   SecondaryButton,
   StatCard,
@@ -35,6 +34,8 @@ import {
   type DateRangePreset,
   DateRangeSelector,
 } from '../../components/ui'
+import { StaggerContainer, StaggerItem } from '../../components/MotionPrimitives'
+import { ChartSkeleton, KpiCardSkeleton } from '../../components/Skeletons'
 import { formatDecimal, formatMoney, formatPercent } from '../menu/menuEngineering'
 import { dashboardDateRanges } from '../shared/dateRange'
 import { useWorkspace } from '../workspace/useWorkspace'
@@ -243,42 +244,62 @@ function AnalyticsPage() {
       </section>
 
       {loading && !analytics ? (
-        <LoadingState label="Calculating sales analytics..." />
+        <div aria-label="Calculating sales analytics..." className="space-y-6" role="status">
+          <span className="sr-only">Calculating sales analytics...</span>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <KpiCardSkeleton />
+            <KpiCardSkeleton />
+            <KpiCardSkeleton />
+            <KpiCardSkeleton />
+          </div>
+          <div className="grid gap-6 xl:grid-cols-2">
+            <ChartSkeleton heightClass="h-64" />
+            <ChartSkeleton heightClass="h-48" />
+          </div>
+        </div>
       ) : error ? (
         <ErrorState message={error} onRetry={handleRetry} title="Could not load sales analytics" />
       ) : !analytics ? null : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard
-              detail={formatDeltaLabel(analytics.comparison.revenue_change_pct, prevWindowLabel)}
-              icon={<CircleDollarSign aria-hidden="true" size={18} />}
-              label="Total revenue"
-              tone="success"
-              value={formatMoney(analytics.currency, analytics.total_revenue)}
-            />
-            <StatCard
-              detail={formatDeltaLabel(analytics.comparison.units_change_pct, prevWindowLabel)}
-              icon={<TrendingUp aria-hidden="true" size={18} />}
-              label="Units sold"
-              value={formatDecimal(analytics.total_units_sold)}
-            />
-            <StatCard
-              detail={formatDeltaLabel(analytics.comparison.orders_change_pct, prevWindowLabel)}
-              icon={<ShoppingBag aria-hidden="true" size={18} />}
-              label="Completed orders"
-              value={analytics.completed_orders.toLocaleString()}
-            />
-            <StatCard
-              detail={`Across ${analytics.total_sales_line_count} recorded sales lines`}
-              icon={<BarChart3 aria-hidden="true" size={18} />}
-              label="Average order value"
-              value={
-                analytics.average_order_value !== null
-                  ? formatMoney(analytics.currency, analytics.average_order_value)
-                  : 'Unavailable'
-              }
-            />
-          </div>
+          <StaggerContainer className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StaggerItem>
+              <StatCard
+                detail={formatDeltaLabel(analytics.comparison.revenue_change_pct, prevWindowLabel)}
+                icon={<CircleDollarSign aria-hidden="true" size={18} />}
+                label="Total revenue"
+                tone="success"
+                value={formatMoney(analytics.currency, analytics.total_revenue)}
+              />
+            </StaggerItem>
+            <StaggerItem>
+              <StatCard
+                detail={formatDeltaLabel(analytics.comparison.units_change_pct, prevWindowLabel)}
+                icon={<TrendingUp aria-hidden="true" size={18} />}
+                label="Units sold"
+                value={formatDecimal(analytics.total_units_sold)}
+              />
+            </StaggerItem>
+            <StaggerItem>
+              <StatCard
+                detail={formatDeltaLabel(analytics.comparison.orders_change_pct, prevWindowLabel)}
+                icon={<ShoppingBag aria-hidden="true" size={18} />}
+                label="Completed orders"
+                value={analytics.completed_orders.toLocaleString()}
+              />
+            </StaggerItem>
+            <StaggerItem>
+              <StatCard
+                detail={`Across ${analytics.total_sales_line_count} recorded sales lines`}
+                icon={<BarChart3 aria-hidden="true" size={18} />}
+                label="Average order value"
+                value={
+                  analytics.average_order_value !== null
+                    ? formatMoney(analytics.currency, analytics.average_order_value)
+                    : 'Unavailable'
+                }
+              />
+            </StaggerItem>
+          </StaggerContainer>
 
           <div className="grid gap-6 xl:grid-cols-2">
             <section className="rounded-2xl border border-bm-border bg-white p-5 shadow-bm-card sm:p-6">
@@ -293,7 +314,24 @@ function AnalyticsPage() {
               </div>
               {analytics.total_sales_line_count === 0 ? (
                 <EmptyState
-                  description="Record sales, complete orders, or import CSV data to visualize trends."
+                  action={
+                    <Link
+                      className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-bm-blue-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-bm-blue-800"
+                      to="/data"
+                    >
+                      Import sales data
+                    </Link>
+                  }
+                  description="Sales analytics charts require recorded sales lines or completed orders in the selected date range."
+                  icon={BarChart3}
+                  secondaryAction={
+                    <Link
+                      className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-bm-border bg-white px-4 py-2 text-sm font-semibold text-bm-text transition hover:bg-slate-50"
+                      to="/orders"
+                    >
+                      View orders
+                    </Link>
+                  }
                   title="No sales recorded in selected range"
                 />
               ) : (
@@ -310,6 +348,7 @@ function AnalyticsPage() {
                         ]}
                       />
                       <Line
+                        animationDuration={450}
                         dataKey="revenue"
                         dot={{ r: 3, fill: '#2563eb' }}
                         stroke="#2563eb"

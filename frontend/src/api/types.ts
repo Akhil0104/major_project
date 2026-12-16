@@ -1,6 +1,8 @@
 export type User = {
   id: string
   email: string
+  email_verified?: boolean
+  two_factor_enabled?: boolean
 }
 
 export type TokenResponse = {
@@ -9,6 +11,15 @@ export type TokenResponse = {
   expires_in: number
   user: User
 }
+
+export type TwoFactorChallengeResponse = {
+  requires_two_factor: true
+  challenge_token: string
+  expires_in: number
+  user: User
+}
+
+export type LoginResponse = TokenResponse | TwoFactorChallengeResponse
 
 export type Restaurant = {
   id: string

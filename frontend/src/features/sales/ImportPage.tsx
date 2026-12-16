@@ -1,4 +1,5 @@
 import { Download, FileSpreadsheet, Upload } from 'lucide-react'
+import { motion } from 'framer-motion'
 import { useEffect, useMemo, useState, type DragEvent, type FormEvent } from 'react'
 import { getApiErrorMessage } from '../../api/client'
 import {
@@ -11,6 +12,7 @@ import {
 import { getSalesImports, importSales, previewSalesImport } from '../../api/salesApi'
 import type { ImportBatchRecord, ImportPreview } from '../../api/types'
 import { FormSelect, PageHeader, SecondaryButton, StatusBadge } from '../../components/ui'
+import { BIZMIND_EASE } from '../../components/motionConfig'
 import { formatRestaurantTimestamp } from '../workspace/restaurantValidation'
 import { useWorkspace } from '../workspace/useWorkspace'
 
@@ -289,15 +291,30 @@ function ImportPage() {
         </form>
       </div>
 
+      {busy && (
+        <div
+          aria-label="Processing import file"
+          className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200"
+          role="progressbar"
+        >
+          <div className="bm-skeleton h-full w-2/3 rounded-full bg-bm-blue-600" />
+        </div>
+      )}
       {error && (
         <p className="rounded-lg bg-red-50 p-4 text-sm text-red-800" role="alert">
           {error}
         </p>
       )}
       {message && (
-        <p className="rounded-lg bg-emerald-50 p-4 text-sm text-emerald-900" role="status">
+        <motion.p
+          animate={{ opacity: 1, y: 0 }}
+          className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-900"
+          initial={{ opacity: 0, y: -6 }}
+          role="status"
+          transition={{ duration: 0.2, ease: BIZMIND_EASE }}
+        >
           {message}
-        </p>
+        </motion.p>
       )}
 
       {preview && (

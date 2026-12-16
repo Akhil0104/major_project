@@ -9,13 +9,17 @@
   --color-bm-blue-100: #e8f0fc;
   --color-bm-canvas: #f3f6fa;
   --color-bm-surface: #ffffff;
+  --color-bm-surface-muted: #f8fafc;
   --color-bm-border: #e2e8f0;
   --color-bm-text: #172033;
   --color-bm-muted: #68758a;
   --color-bm-success: #16805d;
   --color-bm-warning: #a9680b;
   --color-bm-critical: #bd3b42;
+  --radius-bm-card: 0.75rem;
+  --radius-bm-control: 0.5rem;
   --shadow-bm-card: 0 12px 30px rgb(16 27 51 / 6%);
+  --shadow-bm-card-hover: 0 14px 32px rgb(16 27 51 / 10%);
 }
 
 :root {

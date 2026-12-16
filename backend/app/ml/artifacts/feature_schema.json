@@ -1,0 +1,123 @@
+{
+  "selected_model": "HistGradientBoostingRegressor",
+  "artifact_path": "D:\\major_project\\backend\\app\\ml\\artifacts\\demand_model.joblib",
+  "feature_schema": {
+    "feature_columns": [
+      "lag_1_sales",
+      "lag_7_sales",
+      "lag_14_sales",
+      "lag_28_sales",
+      "rolling_7_avg",
+      "rolling_14_avg",
+      "rolling_28_avg",
+      "day_of_week",
+      "is_weekend",
+      "month",
+      "season_code",
+      "holiday_indicator",
+      "branch_code",
+      "menu_item_code",
+      "promotion_active",
+      "discount_percentage",
+      "unit_price"
+    ],
+    "target_column": "units_sold",
+    "branch_mapping": {
+      "br_01": 0,
+      "br_02": 1
+    },
+    "menu_item_mapping": {
+      "item_01": 0,
+      "item_02": 1,
+      "item_03": 2,
+      "item_04": 3,
+      "item_05": 4,
+      "item_06": 5,
+      "item_07": 6,
+      "item_08": 7,
+      "item_09": 8,
+      "item_10": 9,
+      "item_11": 10,
+      "item_12": 11,
+      "item_13": 12,
+      "item_14": 13,
+      "item_15": 14,
+      "item_16": 15,
+      "item_17": 16,
+      "item_18": 17,
+      "item_19": 18,
+      "item_20": 19,
+      "item_21": 20,
+      "item_22": 21,
+      "item_23": 22,
+      "item_24": 23,
+      "item_25": 24,
+      "item_26": 25,
+      "item_27": 26,
+      "item_28": 27,
+      "item_29": 28,
+      "item_30": 29
+    },
+    "season_mapping": {
+      "winter": 0,
+      "spring": 1,
+      "summer": 2,
+      "autumn": 3
+    }
+  },
+  "splits": {
+    "train_rows": 29460,
+    "validation_rows": 6300,
+    "test_rows": 6360,
+    "train_date_range": [
+      "2025-01-29",
+      "2026-06-03"
+    ],
+    "validation_date_range": [
+      "2026-06-04",
+      "2026-09-16"
+    ],
+    "test_date_range": [
+      "2026-09-17",
+      "2026-12-31"
+    ]
+  },
+  "metrics": {
+    "previous_week_seasonal_baseline": {
+      "validation": {
+        "mae": 5.9121,
+        "rmse": 7.6541,
+        "wape": 0.2152
+      },
+      "test": {
+        "mae": 6.0631,
+        "rmse": 7.7787,
+        "wape": 0.2174
+      }
+    },
+    "HistGradientBoostingRegressor": {
+      "validation": {
+        "mae": 4.4776,
+        "rmse": 5.8303,
+        "wape": 0.163
+      },
+      "test": {
+        "mae": 4.5172,
+        "rmse": 5.8115,
+        "wape": 0.162
+      }
+    },
+    "RandomForestRegressor": {
+      "validation": {
+        "mae": 4.6266,
+        "rmse": 6.0545,
+        "wape": 0.1684
+      },
+      "test": {
+        "mae": 4.6809,
+        "rmse": 6.0395,
+        "wape": 0.1678
+      }
+    }
+  }
+}

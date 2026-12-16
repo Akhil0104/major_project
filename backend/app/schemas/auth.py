@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
@@ -17,6 +17,8 @@ class UserResponse(BaseModel):
 
     id: str
     email: EmailStr
+    email_verified: bool = False
+    two_factor_enabled: bool = False
 
 
 class UserCreate(InputSchema):
@@ -44,3 +46,51 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
     expires_in: int
     user: UserResponse
+
+
+class TwoFactorChallengeResponse(BaseModel):
+    requires_two_factor: Literal[True] = True
+    challenge_token: str
+    expires_in: int
+    user: UserResponse
+
+
+class OtpSendResponse(BaseModel):
+    detail: str
+    cooldown_seconds: int = 0
+
+
+class OtpCodeVerifyRequest(BaseModel):
+    code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+
+
+class PasswordResetRequest(BaseModel):
+    email: EmailStr
+
+
+class PasswordResetVerifyRequest(BaseModel):
+    email: EmailStr
+    code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+
+
+class PasswordResetVerifyResponse(BaseModel):
+    reset_token: str
+
+
+class PasswordResetConfirmRequest(BaseModel):
+    email: EmailStr
+    reset_token: str = Field(min_length=16, max_length=256)
+    new_password: str = Field(min_length=12, max_length=128)
+
+
+class TwoFactorVerifyRequest(BaseModel):
+    challenge_token: str = Field(min_length=16, max_length=256)
+    code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+
+
+class TwoFactorDisableRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=128)
+
+
+class MessageResponse(BaseModel):
+    detail: str

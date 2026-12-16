@@ -5,6 +5,7 @@ export type AuthContextValue = {
   token: string | null
   user: User | null
   acceptToken: (response: TokenResponse) => void
+  updateUser?: (user: User) => void
   signOut: () => void
 }
 

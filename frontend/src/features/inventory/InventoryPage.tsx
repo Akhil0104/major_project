@@ -33,7 +33,6 @@ import {
   FilterDropdown,
   FormInput,
   FormSelect,
-  LoadingState,
   Modal,
   PageHeader,
   PrimaryButton,
@@ -44,6 +43,8 @@ import {
   ToastNotification,
   type DataTableColumn,
 } from '../../components/ui'
+import { StaggerContainer, StaggerItem } from '../../components/MotionPrimitives'
+import { KpiCardSkeleton, TableSkeleton } from '../../components/Skeletons'
 import { formatDecimal, formatMoney, isValidNonNegativeDecimal, isValidPositiveDecimal } from '../menu/menuEngineering'
 import { useWorkspace } from '../workspace/useWorkspace'
 
@@ -463,7 +464,16 @@ function InventoryPage() {
       )}
 
       {loading && !summary ? (
-        <LoadingState label="Loading branch inventory..." />
+        <div aria-label="Loading branch inventory..." className="space-y-6" role="status">
+          <span className="sr-only">Loading branch inventory...</span>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <KpiCardSkeleton />
+            <KpiCardSkeleton />
+            <KpiCardSkeleton />
+            <KpiCardSkeleton />
+          </div>
+          <TableSkeleton columns={6} rows={5} />
+        </div>
       ) : error ? (
         <ErrorState
           message={error}
@@ -475,29 +485,37 @@ function InventoryPage() {
         />
       ) : summary ? (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard
-              icon={<Boxes aria-hidden="true" size={18} />}
-              label="Tracked branch items"
-              value={summary.total_items.toLocaleString()}
-            />
-            <StatCard
-              icon={<AlertTriangle aria-hidden="true" size={18} />}
-              label="Low stock alerts"
-              tone={summary.low_stock_count > 0 ? 'warning' : 'success'}
-              value={summary.low_stock_count.toLocaleString()}
-            />
-            <StatCard
-              icon={<ClipboardCheck aria-hidden="true" size={18} />}
-              label="Reorder needed"
-              value={summary.reorder_count.toLocaleString()}
-            />
-            <StatCard
-              icon={<SlidersHorizontal aria-hidden="true" size={18} />}
-              label="Total stock value"
-              value={formatMoney(summary.currency, summary.total_stock_value)}
-            />
-          </div>
+          <StaggerContainer className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StaggerItem>
+              <StatCard
+                icon={<Boxes aria-hidden="true" size={18} />}
+                label="Tracked branch items"
+                value={summary.total_items.toLocaleString()}
+              />
+            </StaggerItem>
+            <StaggerItem>
+              <StatCard
+                icon={<AlertTriangle aria-hidden="true" size={18} />}
+                label="Low stock alerts"
+                tone={summary.low_stock_count > 0 ? 'warning' : 'success'}
+                value={summary.low_stock_count.toLocaleString()}
+              />
+            </StaggerItem>
+            <StaggerItem>
+              <StatCard
+                icon={<ClipboardCheck aria-hidden="true" size={18} />}
+                label="Reorder needed"
+                value={summary.reorder_count.toLocaleString()}
+              />
+            </StaggerItem>
+            <StaggerItem>
+              <StatCard
+                icon={<SlidersHorizontal aria-hidden="true" size={18} />}
+                label="Total stock value"
+                value={formatMoney(summary.currency, summary.total_stock_value)}
+              />
+            </StaggerItem>
+          </StaggerContainer>
 
           <section className="rounded-2xl border border-bm-border bg-white p-5 shadow-bm-card">
             <div className="flex flex-wrap items-end gap-3">
@@ -532,10 +550,38 @@ function InventoryPage() {
 
             <div className="mt-4">
               {summary.items.length === 0 ? (
-                <EmptyState
-                  description="Add ingredients or adjust filters to inspect branch stock balances."
-                  title="No matching inventory records"
-                />
+                searchQuery.trim() || lowStockOnly || branchFilter !== 'all' ? (
+                  <EmptyState
+                    action={
+                      <SecondaryButton
+                        onClick={() => {
+                          setSearchQuery('')
+                          setLowStockOnly(false)
+                          setBranchSelection({ syncKey: selectedBranchId, value: 'all' })
+                        }}
+                      >
+                        Clear filters
+                      </SecondaryButton>
+                    }
+                    description="No branch stock balances match your current search or filters."
+                    icon={Boxes}
+                    title="No matching inventory records"
+                  />
+                ) : (
+                  <EmptyState
+                    action={
+                      <Link
+                        className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-bm-blue-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-bm-blue-800"
+                        to="/ingredients"
+                      >
+                        Manage ingredients
+                      </Link>
+                    }
+                    description="Ingredient stock data is not available yet. Add ingredients or record initial stock counts to begin tracking branch inventory."
+                    icon={Boxes}
+                    title="No matching inventory records"
+                  />
+                )
               ) : (
                 <DataTable
                   columns={stockColumns}

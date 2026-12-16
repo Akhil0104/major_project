@@ -18,7 +18,6 @@ import {
   EmptyState,
   ErrorState,
   FilterDropdown,
-  LoadingState,
   PageHeader,
   Pagination,
   PrimaryButton,
@@ -28,6 +27,7 @@ import {
   ToastNotification,
   type DataTableColumn,
 } from '../../components/ui'
+import { TableSkeleton } from '../../components/Skeletons'
 import { formatRestaurantTimestamp } from '../workspace/restaurantValidation'
 import { useWorkspace } from '../workspace/useWorkspace'
 import CategoryFormModal from './components/CategoryFormModal'
@@ -307,7 +307,7 @@ function MenuCategoriesPage() {
       )}
 
       {loading && categories.length === 0 ? (
-        <LoadingState label="Loading menu categories..." />
+        <TableSkeleton columns={5} label="Loading menu categories..." rows={4} />
       ) : error ? (
         <ErrorState
           message={error}

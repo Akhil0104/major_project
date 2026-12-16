@@ -27,7 +27,9 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { Link, NavLink } from 'react-router-dom'
+import { AnimatePresence, motion } from 'framer-motion'
+import { Link, NavLink, useLocation } from 'react-router-dom'
+import { BIZMIND_EASE } from '../../../components/motionConfig'
 
 type SidebarProps = {
   mobileOpen: boolean
@@ -109,17 +111,25 @@ const navigationSections: NavigationSection[] = [
 function NavigationContent({
   collapsed,
   onNavigate,
+  pillLayoutId,
 }: {
   collapsed: boolean
   onNavigate?: () => void
+  pillLayoutId: string
 }) {
+  const { pathname } = useLocation()
+
+  function isRouteActive(to: string, navLinkActive: boolean) {
+    if (navLinkActive) return true
+    if (to === '/menu' && pathname.startsWith('/menu-items/')) return true
+    return false
+  }
   return (
     <>
       <Link
         aria-label="BizMind dashboard"
-        className={`flex items-center rounded-xl py-2 text-white focus-visible:outline-white ${
-          collapsed ? 'justify-center px-0' : 'gap-3 px-2'
-        }`}
+        className={`flex items-center rounded-xl py-2 text-white focus-visible:outline-white ${collapsed ? 'justify-center px-0' : 'gap-3 px-2'
+          }`}
         onClick={onNavigate}
         to="/dashboard"
       >
@@ -138,17 +148,15 @@ function NavigationContent({
 
       <nav
         aria-label="Main navigation"
-        className={`mt-7 flex-1 space-y-3 overflow-y-auto pb-5 ${
-          collapsed ? 'overflow-x-visible' : ''
-        }`}
+        className={`mt-7 flex-1 space-y-3 overflow-y-auto pb-5 ${collapsed ? 'overflow-x-visible' : ''
+          }`}
       >
         {navigationSections.map(({ label, icon: SectionIcon, items }) => (
           <details className="group/nav-section" key={label} open>
             <summary
               aria-label={collapsed ? label : undefined}
-              className={`flex min-h-9 cursor-pointer list-none items-center rounded-lg text-[10px] font-semibold uppercase tracking-[0.13em] text-slate-400 transition hover:bg-white/5 hover:text-slate-200 [&::-webkit-details-marker]:hidden ${
-                collapsed ? 'justify-center px-0' : 'gap-2 px-3'
-              }`}
+              className={`flex min-h-9 cursor-pointer list-none items-center rounded-lg text-[10px] font-semibold uppercase tracking-[0.13em] text-slate-400 transition hover:bg-white/5 hover:text-slate-200 [&::-webkit-details-marker]:hidden ${collapsed ? 'justify-center px-0' : 'gap-2 px-3'
+                }`}
               title={collapsed ? label : undefined}
             >
               <SectionIcon aria-hidden="true" className="shrink-0" size={16} />
@@ -166,29 +174,52 @@ function NavigationContent({
                 <li key={to}>
                   <NavLink
                     aria-label={collapsed ? itemLabel : undefined}
-                    className={({ isActive }) =>
-                      `group/nav-item flex min-h-9 items-center rounded-lg text-[13px] font-medium transition-colors ${
-                        collapsed ? 'justify-center px-0' : 'gap-3 px-3'
-                      } ${
-                        isActive
-                          ? 'bg-white/10 text-white shadow-sm'
-                          : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                    className={({ isActive }) => {
+                      const active = isRouteActive(to, isActive)
+                      return `group/nav-item relative flex min-h-9 items-center rounded-lg text-[13px] font-medium transition-colors ${collapsed ? 'justify-center px-0' : 'gap-3 px-3'
+                      } ${active
+                        ? 'text-white'
+                        : 'text-slate-300 hover:bg-white/5 hover:text-white'
                       }`
-                    }
+                    }}
                     end={to === '/dashboard'}
                     onClick={onNavigate}
                     title={collapsed ? itemLabel : undefined}
                     to={to}
                   >
-                    <Icon aria-hidden="true" className="shrink-0" size={17} strokeWidth={1.8} />
-                    {!collapsed && <span className="min-w-0 flex-1 truncate">{itemLabel}</span>}
-                    {!collapsed && (
-                      <ChevronDown
-                        aria-hidden="true"
-                        className="rotate-[-90deg] opacity-0 transition group-[aria-current=page]/nav-item:opacity-70"
-                        size={13}
-                      />
-                    )}
+                    {({ isActive }) => {
+                      const active = isRouteActive(to, isActive)
+                      return (
+                        <>
+                          {active && (
+                            <motion.span
+                              aria-hidden="true"
+                              className="absolute inset-0 rounded-lg bg-white/12 shadow-sm"
+                              layoutId={pillLayoutId}
+                              transition={{ duration: 0.2, ease: BIZMIND_EASE }}
+                            />
+                          )}
+                          <Icon
+                            aria-hidden="true"
+                            className="relative z-10 shrink-0"
+                            size={17}
+                            strokeWidth={1.8}
+                          />
+                          {!collapsed && (
+                            <span className="relative z-10 min-w-0 flex-1 truncate">
+                              {itemLabel}
+                            </span>
+                          )}
+                          {!collapsed && (
+                            <ChevronDown
+                              aria-hidden="true"
+                              className={`relative z-10 rotate-[-90deg] transition ${active ? 'opacity-70' : 'opacity-0'}`}
+                              size={13}
+                            />
+                          )}
+                        </>
+                      )
+                    }}
                   </NavLink>
                 </li>
               ))}
@@ -221,12 +252,14 @@ export default function Sidebar({
       <aside
         className={`fixed inset-y-0 left-0 z-40 hidden flex-col bg-bm-navy-950 py-5 text-white shadow-xl transition-[width] duration-200 lg:flex ${widthClass}`}
       >
-        <NavigationContent collapsed={collapsed} />
+        <NavigationContent
+          collapsed={collapsed}
+          pillLayoutId={mobileOpen ? 'desktopNavPill' : 'activeNavPill'}
+        />
         <button
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className={`mt-2 flex min-h-10 items-center rounded-lg text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-white ${
-            collapsed ? 'justify-center' : 'gap-3 px-3'
-          }`}
+          className={`mt-2 flex min-h-10 items-center rounded-lg text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-white ${collapsed ? 'justify-center' : 'gap-3 px-3'
+            }`}
           onClick={onToggleCollapse}
           type="button"
         >
@@ -239,32 +272,48 @@ export default function Sidebar({
         </button>
       </aside>
 
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <button
-            aria-label="Close navigation"
-            className="absolute inset-0 cursor-default bg-bm-navy-950/55"
-            onClick={onClose}
-            type="button"
-          />
-          <aside
-            aria-label="Mobile navigation"
-            className="relative flex h-full w-[min(20rem,88vw)] flex-col bg-bm-navy-950 px-4 py-5 text-white shadow-2xl"
+      <AnimatePresence>
+        {mobileOpen && (
+          <motion.div
+            animate={{ opacity: 1 }}
+            className="fixed inset-0 z-50 lg:hidden"
+            exit={{ opacity: 0 }}
+            initial={{ opacity: 0 }}
+            transition={{ duration: 0.18, ease: BIZMIND_EASE }}
           >
-            <div className="mb-3 flex items-center justify-end">
-              <button
-                aria-label="Close navigation"
-                className="rounded-lg p-2 text-slate-300 transition hover:bg-white/10 hover:text-white"
-                onClick={onClose}
-                type="button"
-              >
-                <X aria-hidden="true" size={20} />
-              </button>
-            </div>
-            <NavigationContent collapsed={false} onNavigate={onClose} />
-          </aside>
-        </div>
-      )}
+            <button
+              aria-label="Close navigation"
+              className="absolute inset-0 cursor-default bg-bm-navy-950/55"
+              onClick={onClose}
+              type="button"
+            />
+            <motion.aside
+              animate={{ x: 0 }}
+              aria-label="Mobile navigation"
+              className="relative flex h-full w-[min(20rem,88vw)] flex-col bg-bm-navy-950 px-4 py-5 text-white shadow-2xl"
+              exit={{ x: -320 }}
+              initial={{ x: -320 }}
+              transition={{ duration: 0.22, ease: BIZMIND_EASE }}
+            >
+              <div className="mb-3 flex items-center justify-end">
+                <button
+                  aria-label="Close navigation"
+                  className="rounded-lg p-2 text-slate-300 transition hover:bg-white/10 hover:text-white"
+                  onClick={onClose}
+                  type="button"
+                >
+                  <X aria-hidden="true" size={20} />
+                </button>
+              </div>
+              <NavigationContent
+                collapsed={false}
+                onNavigate={onClose}
+                pillLayoutId="mobileNavPill"
+              />
+            </motion.aside>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </>
   )
 }

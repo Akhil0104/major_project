@@ -248,6 +248,7 @@ it('renders ExpensesPage error, empty, and analyst read-only states', async () =
 
   renderRoute('/expenses')
   expect(await screen.findByRole('heading', { name: 'Operational expenses' })).toBeTruthy()
+  expect(await screen.findAllByText('USD 120.00')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Record expense' })).toBeNull()
 
   vi.mocked(getExpenses).mockRejectedValueOnce(makeAxiosError(500, 'Expenses unavailable'))

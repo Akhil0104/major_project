@@ -45,6 +45,7 @@ const routeLabels: Record<string, string> = {
   '/suppliers': 'Suppliers',
   '/purchases': 'Purchases',
   '/waste': 'Food Waste',
+  '/expenses': 'Expenses',
   '/analytics': 'Analytics',
   '/menu-profitability': 'Menu Profitability',
   '/forecasts': 'Demand Forecasting',
@@ -167,34 +168,43 @@ export default function TopNavigation({
                 ))
               )}
             </SelectControl>
-            <SelectControl
-              disabled={branchSelectorDisabled}
-              icon={MapPin}
-              label="Branch"
-              onChange={onBranchChange}
-              value={branchValue}
-            >
-              {branchesLoading ? (
-                <option value="">Loading branches...</option>
-              ) : branchesError ? (
-                <option value="">Branches unavailable</option>
-              ) : activeBranches.length === 0 ? (
-                <option value="">
-                  {branches.length === 0 ? 'No branches yet' : 'No active branches'}
-                </option>
-              ) : activeBranches.length === 1 ? (
-                <option value={activeBranches[0].id}>{activeBranches[0].name}</option>
-              ) : (
-                <>
-                  <option value="">All branches</option>
-                  {activeBranches.map((branch) => (
-                    <option key={branch.id} value={branch.id}>
-                      {branch.name}
-                    </option>
-                  ))}
-                </>
+            <div className="relative flex min-w-0 items-center">
+              {!branchSelectorDisabled && branchValue && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -top-1 right-2 z-10 size-2 rounded-full bg-emerald-500 ring-2 ring-white"
+                  title="Active branch selected"
+                />
               )}
-            </SelectControl>
+              <SelectControl
+                disabled={branchSelectorDisabled}
+                icon={MapPin}
+                label="Branch"
+                onChange={onBranchChange}
+                value={branchValue}
+              >
+                {branchesLoading ? (
+                  <option value="">Loading branches...</option>
+                ) : branchesError ? (
+                  <option value="">Branches unavailable</option>
+                ) : activeBranches.length === 0 ? (
+                  <option value="">
+                    {branches.length === 0 ? 'No branches yet' : 'No active branches'}
+                  </option>
+                ) : activeBranches.length === 1 ? (
+                  <option value={activeBranches[0].id}>{activeBranches[0].name}</option>
+                ) : (
+                  <>
+                    <option value="">All branches</option>
+                    {activeBranches.map((branch) => (
+                      <option key={branch.id} value={branch.id}>
+                        {branch.name}
+                      </option>
+                    ))}
+                  </>
+                )}
+              </SelectControl>
+            </div>
             <DateRangeSelector
               label="Default date range"
               onChange={onDateRangeChange}

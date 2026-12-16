@@ -1,10 +1,10 @@
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { LoadingState } from './components/ui'
+import { MotionConfig } from './components/MotionPrimitives'
+import { PageSkeleton } from './components/Skeletons'
 import AuthPage from './features/auth/AuthPage'
 import { AuthProvider } from './features/auth/AuthProvider'
 import { useAuth } from './features/auth/useAuth'
-import DevelopmentPage from './features/development/DevelopmentPage'
 import Workspace from './features/workspace/Workspace'
 
 const AnalyticsPage = lazy(() => import('./features/analytics/AnalyticsPage'))
@@ -33,6 +33,20 @@ const RestaurantsPage = lazy(() => import('./features/workspace/RestaurantsPage'
 const RestaurantDetailPage = lazy(() => import('./features/workspace/RestaurantDetailPage'))
 const BranchesPage = lazy(() => import('./features/workspace/BranchesPage'))
 const BranchDetailPage = lazy(() => import('./features/workspace/BranchDetailPage'))
+const ProfilePage = lazy(() =>
+  import('./features/administration/SecondaryPages').then((m) => ({ default: m.ProfilePage })),
+)
+const SettingsPage = lazy(() =>
+  import('./features/administration/SecondaryPages').then((m) => ({ default: m.SettingsPage })),
+)
+const UsersPage = lazy(() =>
+  import('./features/administration/SecondaryPages').then((m) => ({ default: m.UsersPage })),
+)
+const NotificationsPage = lazy(() =>
+  import('./features/administration/SecondaryPages').then((m) => ({
+    default: m.NotificationsPage,
+  })),
+)
 
 export function ApplicationRoutes() {
   const { token } = useAuth()
@@ -42,7 +56,7 @@ export function ApplicationRoutes() {
   }
 
   return (
-    <Suspense fallback={<LoadingState label="Loading page..." />}>
+    <Suspense fallback={<PageSkeleton label="Loading page..." />}>
       <Routes>
         <Route element={<Workspace />}>
           <Route index element={<Navigate to="/dashboard" replace />} />
@@ -74,46 +88,10 @@ export function ApplicationRoutes() {
           <Route path="copilot" element={<CopilotPage />} />
           <Route path="recommendations" element={<RecommendationsPage />} />
           <Route path="reports" element={<ReportsPage />} />
-          <Route
-            path="users"
-            element={
-              <DevelopmentPage
-                description="Manage authorized users and restaurant memberships."
-                section="Administration"
-                title="Users"
-              />
-            }
-          />
-          <Route
-            path="notifications"
-            element={
-              <DevelopmentPage
-                description="Review important account and restaurant activity notifications."
-                section="Administration"
-                title="Notifications"
-              />
-            }
-          />
-          <Route
-            path="settings"
-            element={
-              <DevelopmentPage
-                description="Configure restaurant preferences and workspace behavior."
-                section="Administration"
-                title="Settings"
-              />
-            }
-          />
-          <Route
-            path="profile"
-            element={
-              <DevelopmentPage
-                description="Review and manage your personal account details."
-                section="Administration"
-                title="Profile"
-              />
-            }
-          />
+          <Route path="users" element={<UsersPage />} />
+          <Route path="notifications" element={<NotificationsPage />} />
+          <Route path="settings" element={<SettingsPage />} />
+          <Route path="profile" element={<ProfilePage />} />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Route>
       </Routes>
@@ -123,9 +101,11 @@ export function ApplicationRoutes() {
 
 function App() {
   return (
-    <AuthProvider>
-      <ApplicationRoutes />
-    </AuthProvider>
+    <MotionConfig>
+      <AuthProvider>
+        <ApplicationRoutes />
+      </AuthProvider>
+    </MotionConfig>
   )
 }
 

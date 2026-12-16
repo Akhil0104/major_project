@@ -1,3 +1,4 @@
+import logging
 from typing import Annotated
 from uuid import UUID
 
@@ -6,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from app.agents.copilot import (
     LLMProviderError,
     LLMProviderNotConfiguredError,
+    _sanitize_llm_base_url,
     answer_sales_question,
     build_deterministic_copilot_answer,
 )
@@ -14,6 +16,7 @@ from app.core.config import Settings, get_settings
 from app.schemas.copilot import CopilotRequest, CopilotResponse, CopilotSource
 from app.services.restaurants import require_restaurant_membership
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/restaurants/{restaurant_id}/copilot", tags=["copilot"])
 
 
@@ -27,6 +30,14 @@ async def ask_copilot(
 ) -> CopilotResponse:
     require_restaurant_membership(session, current_user.id, restaurant_id)
     if not settings.is_llm_provider_configured:
+        logger.warning(
+            "Copilot chat requested while LLM provider is not configured.",
+            extra={
+                "event": "copilot.chat.not_configured",
+                "llm_model": settings.llm_model or "unconfigured",
+                "llm_base_url": _sanitize_llm_base_url(settings.llm_base_url),
+            },
+        )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="The copilot LLM provider is not configured.",
@@ -48,6 +59,15 @@ async def ask_copilot(
             detail="The copilot LLM provider is not configured.",
         ) from None
     except LLMProviderError:
+        logger.warning(
+            "Copilot chat failed due to upstream LLM provider error.",
+            extra={
+                "event": "copilot.chat.provider_error",
+                "llm_model": settings.llm_model or "unconfigured",
+                "llm_base_url": _sanitize_llm_base_url(settings.llm_base_url),
+                "http_status_category": "5xx",
+            },
+        )
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="The copilot could not reach its configured LLM provider.",

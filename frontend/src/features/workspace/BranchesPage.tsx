@@ -19,7 +19,6 @@ import {
   EmptyState,
   ErrorState,
   FilterDropdown,
-  LoadingState,
   PageHeader,
   Pagination,
   PrimaryButton,
@@ -29,6 +28,7 @@ import {
   ToastNotification,
   type DataTableColumn,
 } from '../../components/ui'
+import { TableSkeleton } from '../../components/Skeletons'
 import BranchFormModal from './components/BranchFormModal'
 import { useWorkspace } from './useWorkspace'
 
@@ -286,7 +286,7 @@ function BranchesPage() {
       )}
 
       {branchesLoading && branches.length === 0 ? (
-        <LoadingState label="Loading branches..." />
+        <TableSkeleton columns={5} label="Loading branches..." rows={4} />
       ) : branchesError ? (
         <ErrorState
           message={branchesError}

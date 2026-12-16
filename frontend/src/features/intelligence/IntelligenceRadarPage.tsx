@@ -9,13 +9,14 @@ import {
   EmptyState,
   ErrorState,
   FilterDropdown,
-  LoadingState,
   PageHeader,
   SecondaryButton,
   StatCard,
   StatusBadge,
   type DateRangePreset,
 } from '../../components/ui'
+import { InteractiveCard, StaggerContainer, StaggerItem } from '../../components/MotionPrimitives'
+import { KpiCardSkeleton, TableSkeleton } from '../../components/Skeletons'
 import { dashboardDateRanges } from '../shared/dateRange'
 import { useWorkspace } from '../workspace/useWorkspace'
 
@@ -100,7 +101,16 @@ function IntelligenceRadarPage() {
       />
 
       {loading && !radar ? (
-        <LoadingState label="Analyzing operational signals..." />
+        <div aria-label="Analyzing operational signals..." className="space-y-6" role="status">
+          <span className="sr-only">Analyzing operational signals...</span>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <KpiCardSkeleton />
+            <KpiCardSkeleton />
+            <KpiCardSkeleton />
+            <KpiCardSkeleton />
+          </div>
+          <TableSkeleton columns={4} rows={4} />
+        </div>
       ) : error ? (
         <ErrorState
           message={error}
@@ -112,30 +122,38 @@ function IntelligenceRadarPage() {
         />
       ) : radar ? (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard
-              icon={<BrainCircuit aria-hidden="true" size={18} />}
-              label="Total signals"
-              value={radar.signals.length.toLocaleString()}
-            />
-            <StatCard
-              icon={<AlertTriangle aria-hidden="true" size={18} />}
-              label="Critical alerts"
-              tone={radar.critical_count > 0 ? 'warning' : 'success'}
-              value={radar.critical_count.toLocaleString()}
-            />
-            <StatCard
-              icon={<Info aria-hidden="true" size={18} />}
-              label="Warnings"
-              value={radar.warning_count.toLocaleString()}
-            />
-            <StatCard
-              icon={<CheckCircle2 aria-hidden="true" size={18} />}
-              label="Healthy / info"
-              tone="success"
-              value={radar.info_count.toLocaleString()}
-            />
-          </div>
+          <StaggerContainer className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StaggerItem>
+              <StatCard
+                icon={<BrainCircuit aria-hidden="true" size={18} />}
+                label="Total signals"
+                value={radar.signals.length.toLocaleString()}
+              />
+            </StaggerItem>
+            <StaggerItem>
+              <StatCard
+                icon={<AlertTriangle aria-hidden="true" size={18} />}
+                label="Critical alerts"
+                tone={radar.critical_count > 0 ? 'warning' : 'success'}
+                value={radar.critical_count.toLocaleString()}
+              />
+            </StaggerItem>
+            <StaggerItem>
+              <StatCard
+                icon={<Info aria-hidden="true" size={18} />}
+                label="Warnings"
+                value={radar.warning_count.toLocaleString()}
+              />
+            </StaggerItem>
+            <StaggerItem>
+              <StatCard
+                icon={<CheckCircle2 aria-hidden="true" size={18} />}
+                label="Healthy / info"
+                tone="success"
+                value={radar.info_count.toLocaleString()}
+              />
+            </StaggerItem>
+          </StaggerContainer>
 
           <section className="rounded-2xl border border-bm-border bg-white p-5 shadow-bm-card">
             <div className="mb-4 flex flex-wrap items-end gap-3">
@@ -165,43 +183,53 @@ function IntelligenceRadarPage() {
               />
             </div>
 
-            {filteredSignals.length === 0 ? (
+            {radar.signals.length === 0 ? (
               <EmptyState
+                description="No low-stock, overdue purchase order, waste, or margin alerts were triggered for this restaurant, branch, and date range."
+                icon={BrainCircuit}
+                title="No signals to display"
+              />
+            ) : filteredSignals.length === 0 ? (
+              <EmptyState
+                action={
+                  <SecondaryButton onClick={() => setSeverityFilter('all')} type="button">
+                    Show all severities
+                  </SecondaryButton>
+                }
                 description="No signals match the selected severity filter."
                 title="No signals to display"
               />
             ) : (
-              <div className="grid gap-4 md:grid-cols-2">
+              <StaggerContainer className="grid gap-4 md:grid-cols-2">
                 {filteredSignals.map((sig) => (
-                  <article
-                    className="flex flex-col justify-between rounded-xl border border-bm-border p-4"
-                    key={sig.id}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold uppercase tracking-wide text-bm-muted">
-                          {sig.domain}
-                        </span>
-                        <StatusBadge tone={severityTone(sig.severity)}>{sig.severity}</StatusBadge>
+                  <StaggerItem key={sig.id}>
+                    <InteractiveCard className="flex h-full flex-col justify-between rounded-xl border border-bm-border bg-white p-4 shadow-bm-card">
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold uppercase tracking-wide text-bm-muted">
+                            {sig.domain}
+                          </span>
+                          <StatusBadge tone={severityTone(sig.severity)}>{sig.severity}</StatusBadge>
+                        </div>
+                        <h2 className="mt-2 text-base font-semibold text-bm-text">{sig.title}</h2>
+                        <p className="mt-1 text-sm text-bm-muted">{sig.summary}</p>
                       </div>
-                      <h2 className="mt-2 text-base font-semibold text-bm-text">{sig.title}</h2>
-                      <p className="mt-1 text-sm text-bm-muted">{sig.summary}</p>
-                    </div>
-                    <div className="mt-4 flex items-center justify-between border-t border-bm-border pt-3 text-xs">
-                      <span className="text-bm-muted">
-                        {sig.metric_label}:{' '}
-                        <strong className="text-bm-text">{sig.metric_value}</strong>
-                      </span>
-                      <Link
-                        className="font-semibold text-bm-blue-700 hover:underline"
-                        to={sig.action_route}
-                      >
-                        Inspect →
-                      </Link>
-                    </div>
-                  </article>
+                      <div className="mt-4 flex items-center justify-between border-t border-bm-border pt-3 text-xs">
+                        <span className="text-bm-muted">
+                          {sig.metric_label}:{' '}
+                          <strong className="text-bm-text">{sig.metric_value}</strong>
+                        </span>
+                        <Link
+                          className="font-semibold text-bm-blue-700 hover:underline"
+                          to={sig.action_route}
+                        >
+                          Inspect →
+                        </Link>
+                      </div>
+                    </InteractiveCard>
+                  </StaggerItem>
                 ))}
-              </div>
+              </StaggerContainer>
             )}
           </section>
         </>

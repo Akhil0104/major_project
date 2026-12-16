@@ -17,7 +17,6 @@ import {
   EmptyState,
   ErrorState,
   FilterDropdown,
-  LoadingState,
   PageHeader,
   Pagination,
   PrimaryButton,
@@ -28,6 +27,8 @@ import {
   ToastNotification,
   type DataTableColumn,
 } from '../../components/ui'
+import { StaggerContainer, StaggerItem } from '../../components/MotionPrimitives'
+import { TableSkeleton } from '../../components/Skeletons'
 import { recentDateRange } from '../shared/dateRange'
 import { useWorkspace } from '../workspace/useWorkspace'
 import MenuItemFormModal from './components/MenuItemFormModal'
@@ -298,26 +299,32 @@ function RecipesPage() {
         <ToastNotification message={toast} onDismiss={() => setToast(null)} tone="success" />
       )}
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <StatCard
-          detail="Configured restaurant menu items"
-          icon={<ClipboardList aria-hidden="true" size={18} />}
-          label="Total menu items"
-          value={rows.length}
-        />
-        <StatCard
-          detail="Items with at least one linked ingredient"
-          label="Costed recipes"
-          tone="success"
-          value={costedCount}
-        />
-        <StatCard
-          detail="Items still requiring recipe ingredients"
-          label="Missing recipes"
-          tone={missingCount > 0 ? 'warning' : 'default'}
-          value={missingCount}
-        />
-      </div>
+      <StaggerContainer className="grid gap-4 sm:grid-cols-3">
+        <StaggerItem>
+          <StatCard
+            detail="Configured restaurant menu items"
+            icon={<ClipboardList aria-hidden="true" size={18} />}
+            label="Total menu items"
+            value={rows.length}
+          />
+        </StaggerItem>
+        <StaggerItem>
+          <StatCard
+            detail="Items with at least one linked ingredient"
+            label="Costed recipes"
+            tone="success"
+            value={costedCount}
+          />
+        </StaggerItem>
+        <StaggerItem>
+          <StatCard
+            detail="Items still requiring recipe ingredients"
+            label="Missing recipes"
+            tone={missingCount > 0 ? 'warning' : 'default'}
+            value={missingCount}
+          />
+        </StaggerItem>
+      </StaggerContainer>
 
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="w-full sm:max-w-xs">
@@ -358,7 +365,7 @@ function RecipesPage() {
       </div>
 
       {loading && rows.length === 0 ? (
-        <LoadingState label="Loading recipes..." />
+        <TableSkeleton columns={5} label="Loading recipes..." rows={5} />
       ) : error ? (
         <ErrorState message={error} onRetry={handleRetry} title="Could not load recipes" />
       ) : rows.length === 0 ? (

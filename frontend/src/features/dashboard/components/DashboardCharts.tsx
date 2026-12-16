@@ -1,3 +1,4 @@
+import { motion } from 'framer-motion'
 import {
   Bar,
   BarChart,
@@ -10,6 +11,7 @@ import {
   YAxis,
 } from 'recharts'
 import type { MenuProfitability, SalesSummary } from '../../../api/types'
+import { BIZMIND_EASE } from '../../../components/motionConfig'
 import { EmptyState } from '../../../components/ui'
 
 function formatCurrency(value: number, currency: string) {
@@ -44,7 +46,11 @@ export function RevenueComparisonChart({
   ]
 
   return (
-    <>
+    <motion.div
+      animate={{ opacity: 1, y: 0 }}
+      initial={{ opacity: 0, y: 8 }}
+      transition={{ duration: 0.25, ease: BIZMIND_EASE }}
+    >
       <div aria-label="Revenue comparison chart" className="h-64 w-full" role="img">
         <ResponsiveContainer height="100%" width="100%">
           <LineChart data={data} margin={{ top: 12, right: 12, bottom: 4, left: 8 }}>
@@ -63,6 +69,7 @@ export function RevenueComparisonChart({
             />
             <Line
               activeDot={{ r: 5, fill: '#2563eb' }}
+              animationDuration={450}
               dataKey="revenue"
               dot={{ r: 4, fill: '#2563eb', strokeWidth: 0 }}
               name="Revenue"
@@ -77,7 +84,7 @@ export function RevenueComparisonChart({
         <li>Previous period: {formatCurrency(Number(previous.revenue), current.currency)}</li>
         <li>Selected period: {formatCurrency(Number(current.revenue), current.currency)}</li>
       </ul>
-    </>
+    </motion.div>
   )
 }
 
@@ -99,7 +106,11 @@ export function TopSellingItemsChart({ profitability }: { profitability: MenuPro
   }
 
   return (
-    <>
+    <motion.div
+      animate={{ opacity: 1, y: 0 }}
+      initial={{ opacity: 0, y: 8 }}
+      transition={{ duration: 0.25, ease: BIZMIND_EASE }}
+    >
       <div aria-label="Top-selling menu items chart" className="h-64 w-full" role="img">
         <ResponsiveContainer height="100%" width="100%">
           <BarChart data={items} layout="vertical" margin={{ top: 4, right: 16, bottom: 4, left: 8 }}>
@@ -122,7 +133,7 @@ export function TopSellingItemsChart({ profitability }: { profitability: MenuPro
               formatter={(value) => [Number(value).toLocaleString(), 'Units sold']}
               contentStyle={{ border: '1px solid #e2e8f0', borderRadius: 12, fontSize: 12 }}
             />
-            <Bar dataKey="units" fill="#2563eb" radius={[0, 5, 5, 0]} />
+            <Bar animationDuration={450} dataKey="units" fill="#2563eb" radius={[0, 5, 5, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </div>
@@ -136,6 +147,6 @@ export function TopSellingItemsChart({ profitability }: { profitability: MenuPro
             </li>
           ))}
       </ul>
-    </>
+    </motion.div>
   )
 }

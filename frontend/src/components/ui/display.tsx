@@ -1,13 +1,19 @@
 import {
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
   Info,
   LoaderCircle,
   X,
-  type LucideIcon,
 } from 'lucide-react'
+import { motion } from 'framer-motion'
 import type { ReactNode } from 'react'
+import { EmptyState } from '../EmptyState'
+import { BIZMIND_EASE } from '../motionConfig'
+import { AnimatedNumber, InteractiveCard } from '../MotionPrimitives'
 import { SecondaryButton } from './buttons'
+
+export { EmptyState }
 
 export function StatCard({
   label,
@@ -29,15 +35,26 @@ export function StatCard({
     critical: 'bg-red-50 text-bm-critical',
   }[tone]
 
+  const renderedValue =
+    typeof value === 'string' || typeof value === 'number' ? (
+      <AnimatedNumber value={value} />
+    ) : (
+      value
+    )
+
   return (
-    <article className="rounded-xl border border-bm-border bg-white p-5 shadow-bm-card">
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-sm font-medium text-bm-muted">{label}</p>
-        {icon && <span className={`flex size-9 items-center justify-center rounded-lg ${toneClass}`}>{icon}</span>}
-      </div>
-      <p className="mt-4 text-2xl font-semibold tracking-tight text-bm-text">{value}</p>
-      {detail && <p className="mt-1.5 text-xs leading-5 text-bm-muted">{detail}</p>}
-    </article>
+    <InteractiveCard className="rounded-xl border border-bm-border bg-white p-5 shadow-bm-card">
+      <article>
+        <div className="flex items-start justify-between gap-3">
+          <p className="text-sm font-medium text-bm-muted">{label}</p>
+          {icon && <span className={`flex size-9 items-center justify-center rounded-lg ${toneClass}`}>{icon}</span>}
+        </div>
+        <p className="mt-4 text-2xl font-semibold tracking-tight tabular-nums text-bm-text">
+          {renderedValue}
+        </p>
+        {detail && <p className="mt-1.5 text-xs leading-5 text-bm-muted">{detail}</p>}
+      </article>
+    </InteractiveCard>
   )
 }
 
@@ -57,7 +74,7 @@ export function StatusBadge({
   tone?: keyof typeof statusClasses
 }) {
   return (
-    <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${statusClasses[tone]}`}>
+    <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset transition-colors duration-150 ${statusClasses[tone]}`}>
       {children}
     </span>
   )
@@ -69,29 +86,6 @@ export function LoadingState({ label = 'Loading data...' }: { label?: string }) 
       <LoaderCircle aria-hidden="true" className="animate-spin text-bm-blue-700" size={18} />
       {label}
     </div>
-  )
-}
-
-export function EmptyState({
-  title,
-  description,
-  action,
-  icon: Icon = Info,
-}: {
-  title: string
-  description: string
-  action?: ReactNode
-  icon?: LucideIcon
-}) {
-  return (
-    <section className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center">
-      <span className="mx-auto flex size-11 items-center justify-center rounded-full bg-bm-blue-100 text-bm-blue-700">
-        <Icon aria-hidden="true" size={21} />
-      </span>
-      <h2 className="mt-4 text-base font-semibold text-bm-text">{title}</h2>
-      <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-bm-muted">{description}</p>
-      {action && <div className="mt-5">{action}</div>}
-    </section>
   )
 }
 
@@ -128,21 +122,33 @@ export function ToastNotification({
   onDismiss,
 }: {
   message: string
-  tone?: 'success' | 'error' | 'info'
+  tone?: 'success' | 'error' | 'warning' | 'info'
   onDismiss: () => void
 }) {
-  const Icon = tone === 'success' ? CheckCircle2 : tone === 'error' ? AlertCircle : Info
+  const Icon =
+    tone === 'success'
+      ? CheckCircle2
+      : tone === 'error'
+        ? AlertCircle
+        : tone === 'warning'
+          ? AlertTriangle
+          : Info
   const color =
     tone === 'success'
       ? 'text-bm-success'
       : tone === 'error'
         ? 'text-bm-critical'
-        : 'text-bm-blue-700'
+        : tone === 'warning'
+          ? 'text-bm-warning'
+          : 'text-bm-blue-700'
 
   return (
-    <div
+    <motion.div
+      animate={{ opacity: 1, y: 0 }}
       className="flex items-start gap-3 rounded-xl border border-bm-border bg-white p-4 shadow-lg"
+      initial={{ opacity: 0, y: -8 }}
       role={tone === 'error' ? 'alert' : 'status'}
+      transition={{ duration: 0.18, ease: BIZMIND_EASE }}
     >
       <Icon aria-hidden="true" className={`mt-0.5 shrink-0 ${color}`} size={18} />
       <p className="flex-1 text-sm leading-5 text-bm-text">{message}</p>
@@ -154,6 +160,6 @@ export function ToastNotification({
       >
         <X aria-hidden="true" size={16} />
       </button>
-    </div>
+    </motion.div>
   )
 }

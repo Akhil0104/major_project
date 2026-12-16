@@ -9,12 +9,12 @@ import {
   EmptyState,
   ErrorState,
   FilterDropdown,
-  LoadingState,
   PageHeader,
   SecondaryButton,
   StatusBadge,
   type DateRangePreset,
 } from '../../components/ui'
+import { TableSkeleton } from '../../components/Skeletons'
 import { dashboardDateRanges } from '../shared/dateRange'
 import { useWorkspace } from '../workspace/useWorkspace'
 
@@ -99,7 +99,7 @@ function RecommendationsPage() {
       />
 
       {loading && !data ? (
-        <LoadingState label="Generating operational recommendations..." />
+        <TableSkeleton columns={4} label="Generating operational recommendations..." rows={4} />
       ) : error ? (
         <ErrorState
           message={error}

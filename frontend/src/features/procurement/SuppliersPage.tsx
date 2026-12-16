@@ -27,6 +27,7 @@ import {
   ToastNotification,
   type DataTableColumn,
 } from '../../components/ui'
+import { TableSkeleton } from '../../components/Skeletons'
 import { formatDecimal, formatMoney, isValidNonNegativeDecimal, isValidPositiveDecimal } from '../menu/menuEngineering'
 import { useWorkspace } from '../workspace/useWorkspace'
 
@@ -318,7 +319,7 @@ function SuppliersPage() {
       />
 
       {loading && suppliers.length === 0 ? (
-        <LoadingState label="Loading suppliers..." />
+        <TableSkeleton columns={5} label="Loading suppliers..." rows={4} />
       ) : error ? (
         <ErrorState
           message={error}

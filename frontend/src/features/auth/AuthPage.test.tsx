@@ -6,10 +6,20 @@ import type { TokenResponse } from '../../api/types'
 import { AuthProvider } from './AuthProvider'
 import AuthPage from './AuthPage'
 import { useAuth } from './useAuth'
-import { authenticate } from './authApi'
+import {
+  authenticate,
+  confirmPasswordReset,
+  requestPasswordReset,
+  verifyPasswordResetCode,
+  verifyTwoFactorCode,
+} from './authApi'
 
 vi.mock('./authApi', () => ({
   authenticate: vi.fn(),
+  requestPasswordReset: vi.fn(),
+  verifyPasswordResetCode: vi.fn(),
+  confirmPasswordReset: vi.fn(),
+  verifyTwoFactorCode: vi.fn(),
 }))
 
 const tokenResponse: TokenResponse = {
@@ -148,4 +158,102 @@ it('toggles password visibility accessibly', async () => {
   expect(screen.getByRole('button', { name: 'Hide password' }).getAttribute('aria-pressed')).toBe(
     'true',
   )
+})
+
+it('distinguishes invalid credentials (401) from backend connection failures and renders all showcase modules', async () => {
+  const user = userEvent.setup()
+  renderAuthPage()
+
+  expect(screen.getByText('Multi-Branch Inventory')).toBeTruthy()
+  expect(screen.getByText('Menu Engineering')).toBeTruthy()
+  expect(screen.getByText('Demand Forecasting')).toBeTruthy()
+  expect(screen.getByText('AI Copilot')).toBeTruthy()
+
+  vi.mocked(authenticate).mockRejectedValueOnce({
+    isAxiosError: true,
+    response: { status: 401, data: { detail: 'Email or password is incorrect.' } },
+  })
+  await user.type(screen.getByLabelText('Email address'), 'owner@example.com')
+  await user.type(screen.getByLabelText('Password'), 'wrong-password-123')
+  await user.click(screen.getByRole('button', { name: 'Sign in' }))
+
+  expect(await screen.findByText('Invalid credentials')).toBeTruthy()
+  expect(screen.getByRole('alert').textContent).toBe('Email or password is incorrect.')
+
+  vi.mocked(authenticate).mockRejectedValueOnce({
+    isAxiosError: true,
+  })
+  await user.click(screen.getByRole('button', { name: 'Sign in' }))
+
+  expect(await screen.findByText('Connection error')).toBeTruthy()
+  expect(screen.getByRole('alert').textContent).toBe(
+    'Could not reach BizMind. Check that the API is running and try again.',
+  )
+})
+
+it('completes two-step verification login when challenge is returned', async () => {
+  const user = userEvent.setup()
+  vi.mocked(authenticate).mockResolvedValueOnce({
+    requires_two_factor: true,
+    challenge_token: 'challenge-abc',
+    expires_in: 300,
+    user: { id: 'user-1', email: 'owner@example.com', email_verified: true, two_factor_enabled: true },
+  })
+  vi.mocked(verifyTwoFactorCode).mockResolvedValueOnce(tokenResponse)
+
+  renderAuthPage()
+
+  await user.type(screen.getByLabelText('Email address'), 'owner@example.com')
+  await user.type(screen.getByLabelText('Password'), 'correct-password')
+  await user.click(screen.getByRole('button', { name: 'Sign in' }))
+
+  expect(await screen.findByRole('heading', { name: 'Two-step verification' })).toBeTruthy()
+  expect(screen.getByText('Signed in as nobody')).toBeTruthy()
+
+  for (let i = 0; i < 6; i += 1) {
+    await user.type(screen.getByLabelText(`Verification digit ${i + 1}`), String(i + 1))
+  }
+  await user.click(screen.getByRole('button', { name: 'Verify and sign in' }))
+
+  await waitFor(() => {
+    expect(verifyTwoFactorCode).toHaveBeenCalledWith('challenge-abc', '123456')
+    expect(screen.getByText('Signed in as owner@example.com')).toBeTruthy()
+  })
+})
+
+it('completes forgot-password recovery flow across all four screens', async () => {
+  const user = userEvent.setup()
+  vi.mocked(requestPasswordReset).mockResolvedValueOnce({
+    detail: 'If an eligible account is associated with that email address, a verification code has been sent.',
+  })
+  vi.mocked(verifyPasswordResetCode).mockResolvedValueOnce({ reset_token: 'reset-tok-123' })
+  vi.mocked(confirmPasswordReset).mockResolvedValueOnce({
+    detail: 'Password has been reset. Please sign in with your new password.',
+  })
+
+  renderAuthPage()
+
+  await user.click(screen.getByRole('button', { name: 'Forgot password?' }))
+  expect(await screen.findByRole('heading', { name: 'Find your BizMind account' })).toBeTruthy()
+
+  await user.type(screen.getByLabelText('Email address'), 'owner@example.com')
+  await user.click(screen.getByRole('button', { name: 'Continue' }))
+
+  expect(await screen.findByRole('heading', { name: 'Check your email' })).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Enter verification code' }))
+
+  expect(await screen.findByRole('heading', { name: 'Verify your email' })).toBeTruthy()
+  for (let i = 0; i < 6; i += 1) {
+    await user.type(screen.getByLabelText(`Verification digit ${i + 1}`), '5')
+  }
+  await user.click(screen.getByRole('button', { name: 'Verify code' }))
+
+  expect(await screen.findByRole('heading', { name: 'Create a new password' })).toBeTruthy()
+  await user.type(screen.getByLabelText('New password'), 'NewStrongPassword123!')
+  await user.type(screen.getByLabelText('Confirm password'), 'NewStrongPassword123!')
+  await user.click(screen.getByRole('button', { name: 'Reset password' }))
+
+  expect(await screen.findByRole('heading', { name: 'Password updated' })).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Return to sign in' }))
+  expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeTruthy()
 })

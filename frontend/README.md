@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-By default, Vite proxies `/api` requests to `http://127.0.0.1:8000`. Set `VITE_API_BASE_URL` in `.env.local` when the API is hosted elsewhere; the value should include the API prefix, for example `https://api.example.com/api/v1`.
+By default, Vite proxies `/api` requests to `http://127.0.0.1:8000`, and the frontend uses `/api/v1`. For production on Render, set `VITE_API_BASE_URL` in the Render Static Site environment to the deployed Render API URL including the prefix, for example `https://bizmind-api.onrender.com/api/v1`; add the Render frontend origin (`https://bizmind-web.onrender.com`) to the backend's `BIZMIND_CORS_ORIGINS`.
 
 The access token is kept in memory and is cleared when the page is reloaded or the user signs out.
 

@@ -56,6 +56,8 @@ import {
   ToastNotification,
   type DataTableColumn,
 } from '../../components/ui'
+import { StaggerContainer, StaggerItem } from '../../components/MotionPrimitives'
+import { TableSkeleton } from '../../components/Skeletons'
 import {
   formatDecimal,
   formatMoney,
@@ -573,21 +575,29 @@ function PurchasesPage() {
       />
 
       {analytics && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard
-            label="Ordered spend"
-            value={formatMoney(analytics.currency, analytics.total_ordered_spend)}
-          />
-          <StatCard
-            label="Received spend"
-            value={formatMoney(analytics.currency, analytics.total_received_spend)}
-          />
-          <StatCard label="Open POs" value={String(analytics.open_po_count)} />
-          <StatCard
-            label="Partially received"
-            value={String(analytics.partially_received_count)}
-          />
-        </div>
+        <StaggerContainer className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <StaggerItem>
+            <StatCard
+              label="Ordered spend"
+              value={formatMoney(analytics.currency, analytics.total_ordered_spend)}
+            />
+          </StaggerItem>
+          <StaggerItem>
+            <StatCard
+              label="Received spend"
+              value={formatMoney(analytics.currency, analytics.total_received_spend)}
+            />
+          </StaggerItem>
+          <StaggerItem>
+            <StatCard label="Open POs" value={String(analytics.open_po_count)} />
+          </StaggerItem>
+          <StaggerItem>
+            <StatCard
+              label="Partially received"
+              value={String(analytics.partially_received_count)}
+            />
+          </StaggerItem>
+        </StaggerContainer>
       )}
 
       {activeBranchParam && suggestions.length > 0 && (
@@ -628,7 +638,7 @@ function PurchasesPage() {
       )}
 
       {loading && orders.length === 0 ? (
-        <LoadingState label="Loading purchase orders..." />
+        <TableSkeleton columns={6} label="Loading purchase orders..." rows={5} />
       ) : error ? (
         <ErrorState
           message={error}
@@ -672,7 +682,26 @@ function PurchasesPage() {
 
           {orders.length === 0 ? (
             <EmptyState
+              action={
+                canManage &&
+                activeBranches.length > 0 &&
+                suppliers.length > 0 &&
+                ingredients.length > 0 ? (
+                  <PrimaryButton onClick={() => openCreate()} type="button">
+                    <Plus aria-hidden="true" size={16} />
+                    Create purchase order
+                  </PrimaryButton>
+                ) : (
+                  <Link
+                    className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-bm-blue-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-bm-blue-800"
+                    to="/suppliers"
+                  >
+                    Manage suppliers
+                  </Link>
+                )
+              }
               description="Create a purchase order once you have an active branch, supplier, and ingredient."
+              icon={PackageCheck}
               title="No purchase orders found"
             />
           ) : (

@@ -1,16 +1,21 @@
 import axios from 'axios'
+import { ChevronDown, Sparkles } from 'lucide-react'
+import { motion } from 'framer-motion'
 import { useMemo, useState, type FormEvent } from 'react'
 import { getApiErrorMessage } from '../../api/client'
 import { askCopilot, askCopilotInsights } from '../../api/intelligenceApi'
 import type { CopilotResponse } from '../../api/types'
+import { BIZMIND_EASE } from '../../components/motionConfig'
 import {
   DateRangeSelector,
+  EmptyState,
   FilterDropdown,
   StatusBadge,
   type DateRangePreset,
 } from '../../components/ui'
 import { dashboardDateRanges } from '../shared/dateRange'
 import { useWorkspace } from '../workspace/useWorkspace'
+import { MarkdownMessage } from './MarkdownMessage'
 
 type Message = {
   role: 'user' | 'assistant'
@@ -20,10 +25,13 @@ type Message = {
 }
 
 const SUGGESTED_QUESTIONS = [
+  'Which menu items have high volume but low margin?',
+  'What ingredients need reordering?',
+  'Summarize the last seven days of business performance.',
+  'Compare waste against sales.',
+  'Which branches need attention?',
   'What was my recorded sales revenue and branch comparison?',
   'Which ingredients are low on stock or need reordering?',
-  'How do waste costs and operational expenses affect net profit?',
-  'What are my top operational recommendations right now?',
 ]
 
 function CopilotPage() {
@@ -148,43 +156,69 @@ function CopilotPage() {
         className="min-h-64 space-y-4 rounded-2xl border border-slate-200 bg-white p-5 sm:p-7"
       >
         {messages.length === 0 && (
-          <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">
-            Select a suggested question above or ask your own question about restaurant performance.
-          </p>
+          <EmptyState
+            description="Ask questions grounded in your verified restaurant sales, branch comparisons, inventory balances, waste costs, expenses, and menu profitability."
+            icon={Sparkles}
+            title="Start a conversation with your AI Copilot"
+          />
         )}
         {messages.map((message, index) => (
-          <article
-            className={`max-w-3xl rounded-xl p-4 text-sm leading-6 ${
-              message.role === 'user'
+          <motion.article
+            animate={{ opacity: 1, y: 0 }}
+            className={`max-w-3xl rounded-xl p-4 text-sm leading-6 ${message.role === 'user'
                 ? 'ml-auto bg-emerald-800 text-white'
                 : 'bg-slate-50 text-slate-800'
-            }`}
+              }`}
+            initial={{ opacity: 0, y: 6 }}
             key={`${index}-${message.role}`}
+            transition={{ duration: 0.2, ease: BIZMIND_EASE }}
           >
             {message.deterministicFallback && (
               <div className="mb-2">
                 <StatusBadge tone="info">Deterministic grounded summary</StatusBadge>
               </div>
             )}
-            <p className="whitespace-pre-wrap">{message.content}</p>
-            {message.source && (
-              <div className="mt-3 border-t border-slate-200 pt-2 text-xs text-slate-500">
-                <p>
-                  Source: {message.source.record_type}, {message.source.start_date} to{' '}
-                  {message.source.end_date}; {message.source.sales_line_count} sales lines,{' '}
-                  {message.source.currency}.
-                </p>
-                {message.source.domains && message.source.domains.length > 0 && (
-                  <p className="mt-1">Grounded domains: {message.source.domains.join(', ')}</p>
-                )}
-              </div>
+            {message.role === 'assistant' ? (
+              <MarkdownMessage content={message.content} />
+            ) : (
+              <p className="whitespace-pre-wrap">{message.content}</p>
             )}
-          </article>
+            {message.source && (
+              <details className="group mt-3 border-t border-slate-200 pt-2 text-xs text-slate-500">
+                <summary className="flex cursor-pointer list-none items-center gap-1.5 font-medium text-slate-600 hover:text-slate-900 [&::-webkit-details-marker]:hidden">
+                  <span>Verified Data Sources</span>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="transition-transform group-open:rotate-180"
+                    size={13}
+                  />
+                </summary>
+                <div className="mt-1.5 space-y-1">
+                  <p>
+                    Source: {message.source.record_type}, {message.source.start_date} to{' '}
+                    {message.source.end_date}; {message.source.sales_line_count} sales lines,{' '}
+                    {message.source.currency}.
+                  </p>
+                  {message.source.domains && message.source.domains.length > 0 && (
+                    <p>Grounded domains: {message.source.domains.join(', ')}</p>
+                  )}
+                </div>
+              </details>
+            )}
+          </motion.article>
         ))}
         {sending && (
-          <p className="text-sm text-slate-500" role="status">
-            Checking authorized restaurant data...
-          </p>
+          <div
+            className="flex items-center gap-2.5 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600"
+            role="status"
+          >
+            <span aria-hidden="true" className="flex gap-1">
+              <span className="size-1.5 animate-bounce rounded-full bg-bm-blue-600 [animation-delay:-0.2s]" />
+              <span className="size-1.5 animate-bounce rounded-full bg-bm-blue-600 [animation-delay:-0.1s]" />
+              <span className="size-1.5 animate-bounce rounded-full bg-bm-blue-600" />
+            </span>
+            <span>Retrieving branch evidence...</span>
+          </div>
         )}
       </div>
 

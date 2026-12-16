@@ -16,10 +16,30 @@ def test_production_settings_accept_secure_database_auth_and_cors() -> None:
 
 
 @pytest.mark.parametrize(
+    "database_url",
+    [
+        "postgres://user:pass@db.example/bizmind",
+        "postgresql://user:pass@db.example/bizmind",
+    ],
+)
+def test_production_settings_normalize_render_postgresql_urls(database_url: str) -> None:
+    settings = Settings(
+        _env_file=None,
+        environment="production",
+        database_url=SecretStr(database_url),
+        jwt_secret=SecretStr("a" * 32),
+        cors_origins=["https://app.example.com"],
+    )
+
+    assert settings.database_url is not None
+    assert settings.database_url.get_secret_value().startswith("postgresql+psycopg://")
+
+
+@pytest.mark.parametrize(
     "overrides",
     [
         {
-            "database_url": SecretStr("postgresql://user:pass@db.example/bizmind"),
+            "database_url": SecretStr("sqlite:///bizmind.db"),
             "jwt_secret": SecretStr("a" * 32),
             "cors_origins": ["https://app.example.com"],
         },
@@ -48,6 +68,26 @@ def test_production_settings_reject_unsafe_configuration(overrides) -> None:
 def test_unknown_environment_name_is_rejected() -> None:
     with pytest.raises(ValidationError):
         Settings(_env_file=None, environment="prod")
+
+
+def test_production_settings_require_jwt_secret() -> None:
+    with pytest.raises(ValidationError, match="BIZMIND_JWT_SECRET"):
+        Settings(
+            _env_file=None,
+            environment="production",
+            database_url=SecretStr("postgresql+psycopg://user:pass@db.example/bizmind"),
+            cors_origins=["https://app.example.com"],
+        )
+
+
+def test_production_settings_require_database_url() -> None:
+    with pytest.raises(ValidationError, match="DATABASE_URL"):
+        Settings(
+            _env_file=None,
+            environment="production",
+            jwt_secret=SecretStr("a" * 32),
+            cors_origins=["https://app.example.com"],
+        )
 
 
 def test_llm_provider_configuration_requires_complete_http_settings() -> None:
@@ -85,3 +125,52 @@ def test_llm_provider_configuration_requires_complete_http_settings() -> None:
     assert valid.llm_base_url == "https://llm.example.invalid/v1"
     assert valid.llm_model == "test-model"
     assert valid.is_llm_provider_configured is True
+
+
+def test_cors_origins_accepts_comma_separated_and_json_strings() -> None:
+    comma_separated = Settings(
+        _env_file=None,
+        environment="production",
+        database_url=SecretStr("postgresql+psycopg://user:pass@db.example/bizmind"),
+        jwt_secret=SecretStr("a" * 32),
+        cors_origins="https://app.example.com, https://admin.example.com",
+    )
+    assert comma_separated.cors_origins == [
+        "https://app.example.com",
+        "https://admin.example.com",
+    ]
+
+    json_array = Settings(
+        _env_file=None,
+        environment="production",
+        database_url=SecretStr("postgresql+psycopg://user:pass@db.example/bizmind"),
+        jwt_secret=SecretStr("a" * 32),
+        cors_origins='["https://app.example.com"]',
+    )
+    assert json_array.cors_origins == ["https://app.example.com"]
+
+
+def test_production_rejects_local_ollama_as_configured_llm_provider() -> None:
+    local_in_prod = Settings(
+        _env_file=None,
+        environment="production",
+        database_url=SecretStr("postgresql+psycopg://user:pass@db.example/bizmind"),
+        jwt_secret=SecretStr("a" * 32),
+        cors_origins=["https://app.example.com"],
+        llm_base_url="http://localhost:11434/v1",
+        llm_model="qwen3:8b",
+        llm_api_key=SecretStr("ollama"),
+    )
+    assert local_in_prod.is_llm_provider_configured is False
+
+    remote_in_prod = Settings(
+        _env_file=None,
+        environment="production",
+        database_url=SecretStr("postgresql+psycopg://user:pass@db.example/bizmind"),
+        jwt_secret=SecretStr("a" * 32),
+        cors_origins=["https://app.example.com"],
+        llm_base_url="https://llm.example.com/v1",
+        llm_model="qwen3:8b",
+        llm_api_key=SecretStr("remote-key"),
+    )
+    assert remote_in_prod.is_llm_provider_configured is True

@@ -42,12 +42,16 @@ import type {
 import {
   EmptyState,
   ErrorState,
-  LoadingState,
   PageHeader,
   SecondaryButton,
   StatCard,
   StatusBadge,
 } from '../../components/ui'
+import {
+  ChartSkeleton,
+  TableSkeleton,
+} from '../../components/Skeletons'
+import { StaggerContainer, StaggerItem } from '../../components/MotionPrimitives'
 import { dashboardDateRanges } from '../shared/dateRange'
 import DashboardInsights from './components/DashboardInsights'
 import { useWorkspace } from '../workspace/useWorkspace'
@@ -217,8 +221,8 @@ function DashboardPage() {
       loadResource(
         branchId
           ? getMenuProfitability(restaurant.id, current.startDate, current.endDate, {
-              branch_id: branchId,
-            })
+            branch_id: branchId,
+          })
           : getMenuProfitability(restaurant.id, current.startDate, current.endDate),
       ),
       loadResource(getWasteSummary(restaurant.id, current.startDate, current.endDate, branchId)),
@@ -331,78 +335,90 @@ function DashboardPage() {
             </p>
           )}
         </div>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          <StatCard
-            detail={sales?.sales_line_count === 0 ? 'No sales lines recorded in this period' : revenueDetail}
-            icon={<DollarSign aria-hidden="true" size={18} />}
-            label="Total revenue"
-            value={currentRevenue}
-          />
-          <StatCard
-            detail={
-              orderSummary
-                ? `${orderSummary.open_orders} open · ${orderSummary.cancelled_orders} cancelled`
-                : loading
-                  ? 'Loading order counts...'
-                  : 'Order metrics unavailable'
-            }
-            icon={<ShoppingBag aria-hidden="true" size={18} />}
-            label="Total orders"
-            value={
-              orderSummary ? (
-                orderSummary.completed_orders.toLocaleString()
-              ) : (
-                <UnavailableKpi reason="Order summary is unavailable." value="Unavailable" />
-              )
-            }
-          />
-          <StatCard
-            detail="Completed order revenue divided by completed order count."
-            icon={<ClipboardList aria-hidden="true" size={18} />}
-            label="Average order value"
-            value={
-              orderSummary?.average_order_value !== null &&
-              orderSummary?.average_order_value !== undefined ? (
-                formatCurrency(orderSummary.currency, orderSummary.average_order_value)
-              ) : (
-                <UnavailableKpi reason="No completed orders in this period." value="Unavailable" />
-              )
-            }
-          />
-          <StatCard
-            detail="Historical cost-of-goods is not available from the current API."
-            icon={<BarChart3 aria-hidden="true" size={18} />}
-            label="Gross profit"
-            value={
-              <UnavailableKpi
-                reason="Complete historical cost-of-goods data is unavailable."
-                value="Unavailable"
-              />
-            }
-          />
-          <StatCard
-            detail="No complete historical ingredient-cost coverage metric is exposed."
-            icon={<Package aria-hidden="true" size={18} />}
-            label="Food cost percentage"
-            value={
-              <UnavailableKpi
-                reason="A verified restaurant-wide food-cost percentage is unavailable."
-                value="Unavailable"
-              />
-            }
-          />
-          <StatCard
-            detail="Waste quantity has no prepared-or-sold denominator."
-            icon={<Trash2 aria-hidden="true" size={18} />}
-            label="Food waste percentage"
-            value={
-              <UnavailableKpi
-                reason="The current API does not provide a waste percentage denominator."
-                value="Unavailable"
-              />
-            }
-          />
-        </div>
+        <StaggerContainer className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <StaggerItem>
+            <StatCard
+              detail={sales?.sales_line_count === 0 ? 'No sales lines recorded in this period' : revenueDetail}
+              icon={<DollarSign aria-hidden="true" size={18} />}
+              label="Total revenue"
+              value={currentRevenue}
+            />
+          </StaggerItem>
+          <StaggerItem>
+            <StatCard
+              detail={
+                orderSummary
+                  ? `${orderSummary.open_orders} open · ${orderSummary.cancelled_orders} cancelled`
+                  : loading
+                    ? 'Loading order counts...'
+                    : 'Order metrics unavailable'
+              }
+              icon={<ShoppingBag aria-hidden="true" size={18} />}
+              label="Total orders"
+              value={
+                orderSummary ? (
+                  orderSummary.completed_orders.toLocaleString()
+                ) : (
+                  <UnavailableKpi reason="Order summary is unavailable." value="Unavailable" />
+                )
+              }
+            />
+          </StaggerItem>
+          <StaggerItem>
+            <StatCard
+              detail="Completed order revenue divided by completed order count."
+              icon={<ClipboardList aria-hidden="true" size={18} />}
+              label="Average order value"
+              value={
+                orderSummary?.average_order_value !== null &&
+                  orderSummary?.average_order_value !== undefined ? (
+                  formatCurrency(orderSummary.currency, orderSummary.average_order_value)
+                ) : (
+                  <UnavailableKpi reason="No completed orders in this period." value="Unavailable" />
+                )
+              }
+            />
+          </StaggerItem>
+          <StaggerItem>
+            <StatCard
+              detail="Historical cost-of-goods is not available from the current API."
+              icon={<BarChart3 aria-hidden="true" size={18} />}
+              label="Gross profit"
+              value={
+                <UnavailableKpi
+                  reason="Complete historical cost-of-goods data is unavailable."
+                  value="Unavailable"
+                />
+              }
+            />
+          </StaggerItem>
+          <StaggerItem>
+            <StatCard
+              detail="No complete historical ingredient-cost coverage metric is exposed."
+              icon={<Package aria-hidden="true" size={18} />}
+              label="Food cost percentage"
+              value={
+                <UnavailableKpi
+                  reason="A verified restaurant-wide food-cost percentage is unavailable."
+                  value="Unavailable"
+                />
+              }
+            />
+          </StaggerItem>
+          <StaggerItem>
+            <StatCard
+              detail="Waste quantity has no prepared-or-sold denominator."
+              icon={<Trash2 aria-hidden="true" size={18} />}
+              label="Food waste percentage"
+              value={
+                <UnavailableKpi
+                  reason="The current API does not provide a waste percentage denominator."
+                  value="Unavailable"
+                />
+              }
+            />
+          </StaggerItem>
+        </StaggerContainer>
         {data?.sales.error && (
           <ErrorState
             message={data.sales.error}
@@ -410,6 +426,32 @@ function DashboardPage() {
             title="Revenue data could not be loaded"
           />
         )}
+        {!loading &&
+          !data?.sales.error &&
+          noSalesRecorded &&
+          (!recentOrders || recentOrders.length === 0) && (
+            <EmptyState
+              action={
+                <Link
+                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-bm-blue-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-bm-blue-800"
+                  to="/data"
+                >
+                  Import sales data
+                </Link>
+              }
+              description="Get started with your restaurant data by importing historical sales, creating menu items and recipes, or recording live orders."
+              icon={BarChart3}
+              secondaryAction={
+                <Link
+                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-bm-border bg-white px-4 py-2 text-sm font-semibold text-bm-text transition hover:bg-slate-50"
+                  to="/orders"
+                >
+                  Create order
+                </Link>
+              }
+              title="Get started with restaurant data"
+            />
+          )}
       </section>
 
       <section aria-labelledby="dashboard-sales-heading" className="space-y-4">
@@ -427,7 +469,7 @@ function DashboardPage() {
             title="Revenue period comparison"
           >
             {loading ? (
-              <LoadingState label="Loading revenue comparisons..." />
+              <ChartSkeleton label="Loading revenue comparisons..." />
             ) : data?.sales.error ? (
               <ErrorState message={data.sales.error} onRetry={refresh} />
             ) : data?.previousSales.error ? (
@@ -437,7 +479,7 @@ function DashboardPage() {
                 title="Previous-period revenue could not be loaded"
               />
             ) : sales && previousSales ? (
-              <Suspense fallback={<LoadingState label="Preparing revenue chart..." />}>
+              <Suspense fallback={<ChartSkeleton label="Preparing revenue chart..." />}>
                 <RevenueComparisonChart current={sales} previous={previousSales} />
               </Suspense>
             ) : null}
@@ -453,7 +495,7 @@ function DashboardPage() {
             title="Daily orders"
           >
             {loading ? (
-              <LoadingState label="Loading order activity..." />
+              <TableSkeleton columns={2} label="Loading order activity..." rows={4} />
             ) : data?.orderSummary.error ? (
               <ErrorState message={data.orderSummary.error} onRetry={refresh} />
             ) : !orderSummary || orderSummary.daily_counts.length === 0 ? (
@@ -520,7 +562,7 @@ function DashboardPage() {
             title="Sales category distribution"
           >
             {loading ? (
-              <LoadingState label="Loading category sales..." />
+              <TableSkeleton columns={3} label="Loading category sales..." rows={4} />
             ) : data?.orderSummary.error ? (
               <ErrorState message={data.orderSummary.error} onRetry={refresh} />
             ) : !orderSummary || orderSummary.category_sales.length === 0 ? (
@@ -590,11 +632,11 @@ function DashboardPage() {
             title="Top-selling menu items"
           >
             {loading ? (
-              <LoadingState label="Loading menu performance..." />
+              <ChartSkeleton label="Loading menu performance..." />
             ) : data?.profitability.error ? (
               <ErrorState message={data.profitability.error} onRetry={refresh} />
             ) : profitability ? (
-              <Suspense fallback={<LoadingState label="Preparing menu chart..." />}>
+              <Suspense fallback={<ChartSkeleton label="Preparing menu chart..." />}>
                 <TopSellingItemsChart profitability={profitability} />
               </Suspense>
             ) : null}
@@ -622,7 +664,7 @@ function DashboardPage() {
             title="Inventory status"
           >
             {loading ? (
-              <LoadingState label="Loading ingredient stock..." />
+              <TableSkeleton columns={3} label="Loading ingredient stock..." rows={4} />
             ) : data?.ingredients.error ? (
               <ErrorState message={data.ingredients.error} onRetry={refresh} />
             ) : !ingredients || ingredients.length === 0 ? (
@@ -707,7 +749,7 @@ function DashboardPage() {
             title="Forecasted ingredient needs"
           >
             {loading ? (
-              <LoadingState label="Checking saved forecast..." />
+              <TableSkeleton columns={3} label="Checking saved forecast..." rows={4} />
             ) : data?.plan.error ? (
               <ErrorState message={data.plan.error} onRetry={refresh} />
             ) : data?.plan.unavailable ? (
@@ -777,7 +819,7 @@ function DashboardPage() {
             title="Recent orders"
           >
             {loading ? (
-              <LoadingState label="Loading recent orders..." />
+              <TableSkeleton columns={3} label="Loading recent orders..." rows={4} />
             ) : data?.recentOrders.error ? (
               <ErrorState message={data.recentOrders.error} onRetry={refresh} />
             ) : !recentOrders || recentOrders.length === 0 ? (
@@ -883,7 +925,7 @@ function DashboardPage() {
             title="Waste recorded"
           >
             {loading ? (
-              <LoadingState label="Loading waste summary..." />
+              <TableSkeleton columns={3} label="Loading waste summary..." rows={4} />
             ) : data?.waste.error ? (
               <ErrorState message={data.waste.error} onRetry={refresh} />
             ) : !waste || waste.items.length === 0 ? (

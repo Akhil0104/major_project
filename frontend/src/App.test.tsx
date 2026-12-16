@@ -4,6 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { getRestaurants } from './api/restaurantApi'
 import { getBranches } from './api/branchApi'
+import { getSystemReadiness } from './api/healthApi'
+import { getIntelligenceRadar } from './api/intelligenceApi'
 import type { Restaurant } from './api/types'
 import App, { ApplicationRoutes } from './App'
 import { AuthContext, type AuthContextValue } from './features/auth/AuthContext'
@@ -21,9 +23,31 @@ vi.mock('./api/branchApi', () => ({
   updateBranch: vi.fn(),
 }))
 
-vi.mock('./features/auth/authApi', () => ({
-  authenticate: vi.fn(),
+vi.mock('./api/healthApi', () => ({
+  getSystemReadiness: vi.fn(),
 }))
+
+vi.mock('./api/intelligenceApi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./api/intelligenceApi')>()
+  return {
+    ...actual,
+    getIntelligenceRadar: vi.fn(),
+  }
+})
+
+vi.mock('./features/auth/authApi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./features/auth/authApi')>()
+  return {
+    ...actual,
+    authenticate: vi.fn(),
+    fetchCurrentUser: vi.fn().mockResolvedValue({
+      id: 'user-1',
+      email: 'owner@example.com',
+      email_verified: true,
+      two_factor_enabled: false,
+    }),
+  }
+})
 
 const restaurantList: Restaurant[] = [
   {
@@ -62,6 +86,18 @@ function renderRoute(path: string) {
 beforeEach(() => {
   vi.mocked(getRestaurants).mockResolvedValue(restaurantList)
   vi.mocked(getBranches).mockResolvedValue([])
+  vi.mocked(getSystemReadiness).mockResolvedValue({ status: 'ready' })
+  vi.mocked(getIntelligenceRadar).mockResolvedValue({
+    restaurant_id: 'restaurant-1',
+    branch_id: null,
+    start_date: '2026-12-09',
+    end_date: '2026-12-15',
+    currency: 'USD',
+    critical_count: 0,
+    warning_count: 0,
+    info_count: 0,
+    signals: [],
+  })
 })
 
 afterEach(() => {
@@ -70,15 +106,15 @@ afterEach(() => {
 })
 
 it.each([
-  ['/users', 'Users'],
-  ['/notifications', 'Notifications'],
-  ['/settings', 'Settings'],
-  ['/profile', 'Profile'],
-])('%s renders a clearly labeled %s development screen', async (path, title) => {
+  ['/users', 'Users & roles', /Team directory API not yet available/],
+  ['/notifications', 'Notifications', /No notification inbox configured/],
+  ['/settings', 'Settings', /System readiness/],
+  ['/profile', 'Profile', /Account identity/],
+])('%s renders the %s page with real workspace context', async (path, heading, expectedText) => {
   renderRoute(path)
 
-  expect(await screen.findByRole('heading', { name: `${title} is in development` })).toBeTruthy()
-  expect(screen.getByText('Development placeholder')).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: heading }, { timeout: 5000 })).toBeTruthy()
+  expect(await screen.findByText(expectedText, {}, { timeout: 5000 })).toBeTruthy()
 })
 
 it('renders the restaurant directory and switches the active workspace', async () => {

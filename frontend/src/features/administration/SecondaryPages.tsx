@@ -1,0 +1,1086 @@
+import {
+  AlertTriangle,
+  Bell,
+  BrainCircuit,
+  CheckCircle2,
+  GitBranch,
+  Info,
+  MailCheck,
+  RefreshCw,
+  Settings2,
+  ShieldCheck,
+  UserRound,
+  UsersRound,
+} from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
+import { getApiErrorMessage } from '../../api/client'
+import { getSystemReadiness, type HealthStatusResponse } from '../../api/healthApi'
+import { getIntelligenceRadar } from '../../api/intelligenceApi'
+import { updateRestaurant } from '../../api/restaurantApi'
+import type {
+  Branch,
+  IntelligenceRadar,
+  IntelligenceSignal,
+  Restaurant,
+  SignalSeverity,
+} from '../../api/types'
+import { InteractiveCard, StaggerContainer, StaggerItem } from '../../components/MotionPrimitives'
+import { KpiCardSkeleton, TableSkeleton } from '../../components/Skeletons'
+import {
+  DataTable,
+  DateRangeSelector,
+  EmptyState,
+  ErrorState,
+  FilterDropdown,
+  FormInput,
+  Modal,
+  PageHeader,
+  PrimaryButton,
+  SecondaryButton,
+  StatCard,
+  StatusBadge,
+  ToastNotification,
+  type DataTableColumn,
+  type DateRangePreset,
+} from '../../components/ui'
+import {
+  disableTwoFactor,
+  enableTwoFactor,
+  fetchCurrentUser,
+  sendEmailVerification,
+  verifyEmailCode,
+} from '../auth/authApi'
+import { OtpCodeInput } from '../auth/OtpCodeInput'
+import { useAuth } from '../auth/useAuth'
+import { dashboardDateRanges } from '../shared/dateRange'
+import {
+  COMMON_TIMEZONES,
+  validateRestaurantFields,
+  type RestaurantFieldErrors,
+} from '../workspace/restaurantValidation'
+import { useWorkspace } from '../workspace/useWorkspace'
+
+type RoleDefinitionRow = {
+  key: 'owner' | 'manager' | 'analyst'
+  name: string
+  scope: string
+  permissionsNote: string
+}
+
+const BACKEND_ROLE_DEFINITIONS: RoleDefinitionRow[] = [
+  {
+    key: 'owner',
+    name: 'Owner',
+    scope: 'Full restaurant control',
+    permissionsNote:
+      'Can edit restaurant settings, manage branches, approve purchase orders, and modify operational records.',
+  },
+  {
+    key: 'manager',
+    name: 'Manager',
+    scope: 'Operational management',
+    permissionsNote:
+      'Can manage menu, recipes, inventory, suppliers, purchases, orders, sales, waste, and expenses; cannot edit restaurant settings.',
+  },
+  {
+    key: 'analyst',
+    name: 'Analyst',
+    scope: 'Read-only intelligence',
+    permissionsNote:
+      'Can view dashboards, sales analytics, forecasts, Intelligence Radar, reports, and Copilot insights without write access.',
+  },
+]
+
+function roleTone(role: string) {
+  if (role === 'owner') return 'success' as const
+  if (role === 'manager') return 'info' as const
+  return 'neutral' as const
+}
+
+function severityTone(severity: SignalSeverity) {
+  if (severity === 'critical') return 'critical' as const
+  if (severity === 'warning') return 'warning' as const
+  return 'info' as const
+}
+
+export function ProfilePage() {
+  const { user, updateUser, signOut } = useAuth()
+  const {
+    restaurant,
+    restaurants,
+    selectedRestaurantId,
+    selectRestaurant,
+    selectedBranch,
+  } = useWorkspace()
+
+  const [otpSent, setOtpSent] = useState(false)
+  const [otpCode, setOtpCode] = useState('')
+  const [cooldown, setCooldown] = useState(0)
+  const [securityBusy, setSecurityBusy] = useState(false)
+  const [securityError, setSecurityError] = useState<string | null>(null)
+  const [toast, setToast] = useState<string | null>(null)
+
+  const [disableModalOpen, setDisableModalOpen] = useState(false)
+  const [disablePassword, setDisablePassword] = useState('')
+  const [disableError, setDisableError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    fetchCurrentUser()
+      .then((freshUser) => {
+        if (active) updateUser?.(freshUser)
+      })
+      .catch(() => {
+        // Keep existing auth context user when /auth/me is unavailable in mocks
+      })
+    return () => {
+      active = false
+    }
+  }, [updateUser])
+
+  useEffect(() => {
+    if (cooldown <= 0) return
+    const timer = window.setTimeout(() => setCooldown((c) => Math.max(0, c - 1)), 1000)
+    return () => window.clearTimeout(timer)
+  }, [cooldown])
+
+  async function handleSendVerification() {
+    setSecurityError(null)
+    setSecurityBusy(true)
+    try {
+      const res = await sendEmailVerification()
+      setOtpSent(true)
+      setCooldown(res.cooldown_seconds)
+      setToast(res.detail)
+    } catch (requestError) {
+      setSecurityError(getApiErrorMessage(requestError))
+    } finally {
+      setSecurityBusy(false)
+    }
+  }
+
+  async function handleVerifyEmail(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (otpCode.length !== 6) return
+    setSecurityError(null)
+    setSecurityBusy(true)
+    try {
+      const updated = await verifyEmailCode(otpCode)
+      updateUser?.(updated)
+      setOtpSent(false)
+      setOtpCode('')
+      setToast('Email address verified.')
+    } catch (requestError) {
+      setSecurityError(getApiErrorMessage(requestError))
+    } finally {
+      setSecurityBusy(false)
+    }
+  }
+
+  async function handleEnableTwoFactor() {
+    setSecurityError(null)
+    setSecurityBusy(true)
+    try {
+      const updated = await enableTwoFactor()
+      updateUser?.(updated)
+      setToast('Two-step verification enabled.')
+    } catch (requestError) {
+      setSecurityError(getApiErrorMessage(requestError))
+    } finally {
+      setSecurityBusy(false)
+    }
+  }
+
+  async function handleDisableTwoFactor(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!disablePassword) return
+    setDisableError(null)
+    setSecurityBusy(true)
+    try {
+      const updated = await disableTwoFactor(disablePassword)
+      updateUser?.(updated)
+      setDisableModalOpen(false)
+      setDisablePassword('')
+      setToast('Two-step verification disabled.')
+    } catch (requestError) {
+      setDisableError(getApiErrorMessage(requestError))
+    } finally {
+      setSecurityBusy(false)
+    }
+  }
+
+  const emailVerified = Boolean(user?.email_verified)
+  const twoFactorEnabled = Boolean(user?.two_factor_enabled)
+
+  const membershipColumns: Array<DataTableColumn<Restaurant>> = [
+    {
+      key: 'name',
+      header: 'Restaurant',
+      render: (item) => (
+        <div className="flex items-center gap-2">
+          <span className="font-medium text-bm-text">{item.name}</span>
+          {item.id === selectedRestaurantId && <StatusBadge tone="info">Active</StatusBadge>}
+        </div>
+      ),
+    },
+    {
+      key: 'role',
+      header: 'Role',
+      render: (item) => <StatusBadge tone={roleTone(item.role)}>{item.role}</StatusBadge>,
+    },
+    {
+      key: 'currency',
+      header: 'Currency',
+      render: (item) => item.currency,
+    },
+    {
+      key: 'timezone',
+      header: 'Timezone',
+      render: (item) => item.timezone,
+    },
+    {
+      key: 'action',
+      header: 'Workspace',
+      render: (item) =>
+        item.id === selectedRestaurantId ? (
+          <Link className="text-xs font-semibold text-bm-blue-700 hover:underline" to="/dashboard">
+            Open dashboard
+          </Link>
+        ) : (
+          <SecondaryButton
+            className="min-h-8 px-3 py-1 text-xs"
+            onClick={() => selectRestaurant(item.id)}
+            type="button"
+          >
+            Switch
+          </SecondaryButton>
+        ),
+    },
+  ]
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        actions={
+          <SecondaryButton onClick={signOut} type="button">
+            Sign out
+          </SecondaryButton>
+        }
+        description="Authenticated account details, security session behavior, and restaurant memberships."
+        eyebrow="Administration"
+        title="Profile"
+      />
+
+      {toast && <ToastNotification message={toast} onDismiss={() => setToast(null)} tone="success" />}
+
+      <StaggerContainer className="grid gap-4 md:grid-cols-2">
+        <StaggerItem>
+          <InteractiveCard className="rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card">
+            <div className="flex items-center gap-3">
+              <span className="flex size-10 items-center justify-center rounded-xl bg-bm-blue-100 text-bm-blue-700">
+                <UserRound aria-hidden="true" size={20} />
+              </span>
+              <div>
+                <h2 className="text-base font-semibold text-bm-text">Account identity</h2>
+                <p className="text-xs text-bm-muted">Authenticated session details</p>
+              </div>
+            </div>
+            <dl className="mt-5 space-y-3 text-sm">
+              <div className="flex items-center justify-between gap-4 border-b border-bm-border pb-2.5">
+                <dt className="text-bm-muted">Email</dt>
+                <dd className="font-medium text-bm-text">{user?.email ?? 'Authenticated user'}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-4 border-b border-bm-border pb-2.5">
+                <dt className="text-bm-muted">Account ID</dt>
+                <dd className="font-mono text-xs text-bm-text">{user?.id ?? 'Unavailable'}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <dt className="text-bm-muted">Session security</dt>
+                <dd>
+                  <StatusBadge tone="info">In-memory bearer session</StatusBadge>
+                </dd>
+              </div>
+            </dl>
+            <p className="mt-4 text-xs leading-5 text-bm-muted">
+              Credentials stay in browser memory and are cleared when the tab reloads. Raw tokens are never exposed.
+            </p>
+          </InteractiveCard>
+        </StaggerItem>
+
+        <StaggerItem>
+          <InteractiveCard className="rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card">
+            <div className="flex items-center gap-3">
+              <span className="flex size-10 items-center justify-center rounded-xl bg-emerald-50 text-bm-success">
+                <ShieldCheck aria-hidden="true" size={20} />
+              </span>
+              <div>
+                <h2 className="text-base font-semibold text-bm-text">Active workspace role</h2>
+                <p className="text-xs text-bm-muted">Current restaurant and branch isolation scope</p>
+              </div>
+            </div>
+            <dl className="mt-5 space-y-3 text-sm">
+              <div className="flex items-center justify-between gap-4 border-b border-bm-border pb-2.5">
+                <dt className="text-bm-muted">Restaurant</dt>
+                <dd className="font-medium text-bm-text">{restaurant.name}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-4 border-b border-bm-border pb-2.5">
+                <dt className="text-bm-muted">Assigned role</dt>
+                <dd>
+                  <StatusBadge tone={roleTone(restaurant.role)}>{restaurant.role}</StatusBadge>
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <dt className="text-bm-muted">Selected branch</dt>
+                <dd className="text-bm-text">{selectedBranch?.name ?? 'All active branches'}</dd>
+              </div>
+            </dl>
+          </InteractiveCard>
+        </StaggerItem>
+      </StaggerContainer>
+
+      <section className="rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-bm-text">Account security</h2>
+            <p className="text-xs text-bm-muted">
+              Verify your email address and manage optional email-based two-step verification.
+            </p>
+          </div>
+        </div>
+
+        {securityError && (
+          <div className="mb-4">
+            <ErrorState message={securityError} title="Security update failed" />
+          </div>
+        )}
+
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="rounded-xl border border-bm-border bg-slate-50/70 p-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <MailCheck aria-hidden="true" className="text-bm-blue-700" size={18} />
+                <h3 className="text-sm font-semibold text-bm-text">Email verification</h3>
+              </div>
+              <StatusBadge tone={emailVerified ? 'success' : 'warning'}>
+                {emailVerified ? 'Verified' : 'Unverified'}
+              </StatusBadge>
+            </div>
+            <p className="mt-2 text-xs leading-5 text-bm-muted">
+              {emailVerified
+                ? 'Your email address is verified for account recovery and two-step verification.'
+                : 'Verify your email address with a 6-digit one-time code to unlock account recovery and two-step verification.'}
+            </p>
+            {!emailVerified && (
+              <div className="mt-4 space-y-3">
+                <SecondaryButton
+                  disabled={securityBusy || cooldown > 0}
+                  onClick={() => void handleSendVerification()}
+                  type="button"
+                >
+                  {cooldown > 0
+                    ? `Resend code in ${cooldown}s`
+                    : otpSent
+                      ? 'Resend verification code'
+                      : 'Send verification code'}
+                </SecondaryButton>
+
+                {otpSent && (
+                  <form className="space-y-3" onSubmit={(e) => void handleVerifyEmail(e)}>
+                    <OtpCodeInput
+                      disabled={securityBusy}
+                      label="Enter 6-digit verification code"
+                      onChange={setOtpCode}
+                      value={otpCode}
+                    />
+                    <PrimaryButton disabled={securityBusy || otpCode.length !== 6} type="submit">
+                      Verify email
+                    </PrimaryButton>
+                  </form>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-xl border border-bm-border bg-slate-50/70 p-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ShieldCheck aria-hidden="true" className="text-bm-blue-700" size={18} />
+                <h3 className="text-sm font-semibold text-bm-text">Two-step verification</h3>
+              </div>
+              <StatusBadge tone={twoFactorEnabled ? 'success' : 'neutral'}>
+                {twoFactorEnabled ? 'Enabled' : 'Disabled'}
+              </StatusBadge>
+            </div>
+            <p className="mt-2 text-xs leading-5 text-bm-muted">
+              Requires a single-use email verification code after your password before issuing a workspace access token.
+            </p>
+            <div className="mt-4">
+              {twoFactorEnabled ? (
+                <SecondaryButton
+                  disabled={securityBusy}
+                  onClick={() => {
+                    setDisableError(null)
+                    setDisablePassword('')
+                    setDisableModalOpen(true)
+                  }}
+                  type="button"
+                >
+                  Disable two-step verification
+                </SecondaryButton>
+              ) : (
+                <PrimaryButton
+                  disabled={securityBusy || !emailVerified}
+                  onClick={() => void handleEnableTwoFactor()}
+                  type="button"
+                >
+                  Enable two-step verification
+                </PrimaryButton>
+              )}
+              {!emailVerified && !twoFactorEnabled && (
+                <p className="mt-2 text-[11px] text-bm-muted">
+                  Verify your email address first to enable two-step verification.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <Modal
+        description="Confirm your account password to disable two-step verification."
+        onClose={() => setDisableModalOpen(false)}
+        open={disableModalOpen}
+        title="Disable two-step verification"
+      >
+        <form className="space-y-4" onSubmit={(e) => void handleDisableTwoFactor(e)}>
+          {disableError && <ErrorState message={disableError} title="Verification failed" />}
+          <FormInput
+            autoComplete="current-password"
+            label="Current password"
+            onChange={(event) => setDisablePassword(event.target.value)}
+            required
+            type="password"
+            value={disablePassword}
+          />
+          <div className="flex justify-end gap-2">
+            <SecondaryButton onClick={() => setDisableModalOpen(false)} type="button">
+              Cancel
+            </SecondaryButton>
+            <PrimaryButton disabled={securityBusy || !disablePassword} type="submit">
+              {securityBusy ? 'Disabling...' : 'Confirm disable'}
+            </PrimaryButton>
+          </div>
+        </form>
+      </Modal>
+
+      <section className="rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-bm-text">Workspace memberships</h2>
+            <p className="text-xs text-bm-muted">
+              Restaurants and roles authorized for your authenticated account.
+            </p>
+          </div>
+          <StatusBadge tone="neutral">
+            {restaurants.length} {restaurants.length === 1 ? 'workspace' : 'workspaces'}
+          </StatusBadge>
+        </div>
+        <DataTable
+          columns={membershipColumns}
+          emptyDescription="Create or join a restaurant workspace to manage operations."
+          emptyTitle="No restaurant memberships"
+          getRowKey={(row) => row.id}
+          rows={restaurants}
+        />
+      </section>
+    </div>
+  )
+}
+
+export function UsersPage() {
+  const { user } = useAuth()
+  const { restaurant } = useWorkspace()
+
+  const roleColumns: Array<DataTableColumn<RoleDefinitionRow>> = [
+    {
+      key: 'role',
+      header: 'Role',
+      render: (row) => (
+        <div className="flex items-center gap-2">
+          <StatusBadge tone={roleTone(row.key)}>{row.name}</StatusBadge>
+          {row.key === restaurant.role && (
+            <span className="text-xs font-medium text-bm-blue-700">(Your role)</span>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'scope',
+      header: 'Access scope',
+      render: (row) => <span className="font-medium text-bm-text">{row.scope}</span>,
+    },
+    {
+      key: 'permissions',
+      header: 'Enforced backend capabilities',
+      className: 'whitespace-normal max-w-md',
+      render: (row) => <span className="text-xs leading-5 text-bm-muted">{row.permissionsNote}</span>,
+    },
+  ]
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        description={`Authenticated membership and enforced backend role definitions for ${restaurant.name}.`}
+        eyebrow="Administration"
+        title="Users & roles"
+      />
+
+      <InteractiveCard className="rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="flex size-10 items-center justify-center rounded-xl bg-bm-blue-100 text-bm-blue-700">
+              <UsersRound aria-hidden="true" size={20} />
+            </span>
+            <div>
+              <h2 className="text-base font-semibold text-bm-text">
+                {user?.email ?? 'Authenticated user'}
+              </h2>
+              <p className="text-xs text-bm-muted">Current authorized member in {restaurant.name}</p>
+            </div>
+          </div>
+          <StatusBadge tone={roleTone(restaurant.role)}>{restaurant.role}</StatusBadge>
+        </div>
+      </InteractiveCard>
+
+      <section className="rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card">
+        <div className="mb-4">
+          <h2 className="text-base font-semibold text-bm-text">Backend role definitions</h2>
+          <p className="text-xs text-bm-muted">
+            Permission checks enforced by FastAPI across restaurant and branch endpoints.
+          </p>
+        </div>
+        <DataTable
+          columns={roleColumns}
+          getRowKey={(row) => row.key}
+          rows={BACKEND_ROLE_DEFINITIONS}
+        />
+      </section>
+
+      <EmptyState
+        description="Multi-user restaurant membership listing and team invitation endpoints are not yet exposed by the backend API. Role enforcement (owner, manager, analyst) remains active across all endpoints."
+        icon={UsersRound}
+        title="Team directory API not yet available"
+      />
+    </div>
+  )
+}
+
+export function NotificationsPage() {
+  const { restaurant, branches, selectedBranchId, dateRangePreset } = useWorkspace()
+  const [preset, setPreset] = useState<DateRangePreset>(dateRangePreset)
+  const { current } = useMemo(() => dashboardDateRanges(preset), [preset])
+
+  const [severityFilter, setSeverityFilter] = useState<string>('all')
+  const [radar, setRadar] = useState<IntelligenceRadar | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [reloadToken, setReloadToken] = useState(0)
+
+  const activeBranchParam = selectedBranchId || undefined
+  const selectedBranchName =
+    branches.find((b) => b.id === selectedBranchId)?.name ?? 'All active branches'
+
+  useEffect(() => {
+    let active = true
+    getIntelligenceRadar(restaurant.id, current.startDate, current.endDate, activeBranchParam)
+      .then((data) => {
+        if (active) {
+          setRadar(data)
+          setError(null)
+        }
+      })
+      .catch((requestError: unknown) => {
+        if (active) {
+          setRadar(null)
+          setError(getApiErrorMessage(requestError))
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [restaurant.id, current.startDate, current.endDate, activeBranchParam, reloadToken])
+
+  function handleRetry() {
+    setLoading(true)
+    setError(null)
+    setReloadToken((t) => t + 1)
+  }
+
+  const filteredSignals = useMemo(() => {
+    if (!radar) return []
+    if (severityFilter === 'all') return radar.signals
+    return radar.signals.filter((sig) => sig.severity === severityFilter)
+  }, [radar, severityFilter])
+
+  const signalColumns: Array<DataTableColumn<IntelligenceSignal>> = [
+    {
+      key: 'severity',
+      header: 'Severity',
+      render: (sig) => <StatusBadge tone={severityTone(sig.severity)}>{sig.severity}</StatusBadge>,
+    },
+    {
+      key: 'title',
+      header: 'Operational alert',
+      className: 'whitespace-normal max-w-md',
+      render: (sig) => (
+        <div>
+          <p className="font-medium text-bm-text">{sig.title}</p>
+          <p className="mt-0.5 text-xs text-bm-muted">{sig.summary}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'metric',
+      header: 'Verified evidence',
+      render: (sig) => (
+        <div>
+          <p className="text-xs text-bm-muted">{sig.metric_label}</p>
+          <p className="font-semibold text-bm-text">{sig.metric_value}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'action',
+      header: 'Inspect',
+      render: (sig) => (
+        <Link className="text-xs font-semibold text-bm-blue-700 hover:underline" to={sig.action_route}>
+          Open module
+        </Link>
+      ),
+    },
+  ]
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        actions={
+          <SecondaryButton onClick={handleRetry} type="button">
+            <RefreshCw aria-hidden="true" size={16} />
+            Refresh alerts
+          </SecondaryButton>
+        }
+        description={`Live operational alerts from Intelligence Radar for ${restaurant.name} (${selectedBranchName}, ${current.startDate} through ${current.endDate}).`}
+        eyebrow="Administration"
+        title="Notifications"
+      />
+
+      <p className="rounded-xl border border-bm-border bg-slate-50 px-4 py-2.5 text-xs text-bm-muted">
+        No notification inbox configured on the backend — showing real operational signals generated from your verified sales, inventory, waste, and procurement records.
+      </p>
+
+      {loading && !radar ? (
+        <div aria-label="Loading operational alerts..." className="space-y-6" role="status">
+          <span className="sr-only">Loading operational alerts...</span>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <KpiCardSkeleton />
+            <KpiCardSkeleton />
+            <KpiCardSkeleton />
+          </div>
+          <TableSkeleton columns={4} rows={4} />
+        </div>
+      ) : error ? (
+        <ErrorState
+          message={error}
+          onRetry={handleRetry}
+          title="Could not load operational alerts"
+        />
+      ) : radar ? (
+        <>
+          <StaggerContainer className="grid gap-4 sm:grid-cols-3">
+            <StaggerItem>
+              <StatCard
+                icon={<AlertTriangle aria-hidden="true" size={18} />}
+                label="Critical alerts"
+                tone={radar.critical_count > 0 ? 'warning' : 'success'}
+                value={radar.critical_count.toLocaleString()}
+              />
+            </StaggerItem>
+            <StaggerItem>
+              <StatCard
+                icon={<Info aria-hidden="true" size={18} />}
+                label="Warnings"
+                value={radar.warning_count.toLocaleString()}
+              />
+            </StaggerItem>
+            <StaggerItem>
+              <StatCard
+                icon={<CheckCircle2 aria-hidden="true" size={18} />}
+                label="Informational signals"
+                tone="success"
+                value={radar.info_count.toLocaleString()}
+              />
+            </StaggerItem>
+          </StaggerContainer>
+
+          <section className="rounded-2xl border border-bm-border bg-white p-5 shadow-bm-card">
+            <div className="mb-4 flex flex-wrap items-end gap-3">
+              <DateRangeSelector onChange={setPreset} value={preset} />
+              <FilterDropdown
+                label="Severity"
+                onChange={setSeverityFilter}
+                options={[
+                  { value: 'all', label: 'All severities' },
+                  { value: 'critical', label: 'Critical' },
+                  { value: 'warning', label: 'Warning' },
+                  { value: 'info', label: 'Informational' },
+                ]}
+                value={severityFilter}
+              />
+            </div>
+
+            {radar.signals.length === 0 ? (
+              <EmptyState
+                action={
+                  <Link
+                    className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-bm-blue-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-bm-blue-800"
+                    to="/ai-insights"
+                  >
+                    <BrainCircuit aria-hidden="true" size={16} />
+                    Open Intelligence Radar
+                  </Link>
+                }
+                description="No operational alerts were triggered for this restaurant, branch, and date window."
+                icon={Bell}
+                title="No operational alerts"
+              />
+            ) : filteredSignals.length === 0 ? (
+              <EmptyState
+                action={
+                  <SecondaryButton onClick={() => setSeverityFilter('all')} type="button">
+                    Show all severities
+                  </SecondaryButton>
+                }
+                description="No operational alerts match the selected severity filter."
+                icon={Bell}
+                title="No matching alerts"
+              />
+            ) : (
+              <DataTable
+                columns={signalColumns}
+                getRowKey={(sig) => sig.id}
+                rows={filteredSignals}
+              />
+            )}
+          </section>
+        </>
+      ) : null}
+    </div>
+  )
+}
+
+function RestaurantConfigForm({
+  restaurant,
+  dateRangePreset,
+  refreshRestaurants,
+  onSaved,
+}: {
+  restaurant: Restaurant
+  dateRangePreset: DateRangePreset
+  refreshRestaurants: () => Promise<void>
+  onSaved: (message: string) => void
+}) {
+  const isOwner = restaurant.role === 'owner'
+  const [nameInput, setNameInput] = useState(restaurant.name)
+  const [timezoneInput, setTimezoneInput] = useState(restaurant.timezone)
+  const [currencyInput, setCurrencyInput] = useState(restaurant.currency)
+  const [fieldErrors, setFieldErrors] = useState<RestaurantFieldErrors>({})
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  async function handleSaveSettings(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!isOwner || saving) return
+    setSaveError(null)
+    const errors = validateRestaurantFields({
+      name: nameInput,
+      timezone: timezoneInput,
+      currency: currencyInput,
+    })
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors)
+      return
+    }
+    setFieldErrors({})
+    setSaving(true)
+    try {
+      await updateRestaurant(restaurant.id, {
+        name: nameInput.trim(),
+        timezone: timezoneInput.trim(),
+        currency: currencyInput.trim().toUpperCase(),
+      })
+      await refreshRestaurants()
+      onSaved('Restaurant settings saved.')
+    } catch (requestError) {
+      setSaveError(getApiErrorMessage(requestError))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <InteractiveCard className="rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <span className="flex size-10 items-center justify-center rounded-xl bg-bm-blue-100 text-bm-blue-700">
+            <Settings2 aria-hidden="true" size={20} />
+          </span>
+          <div>
+            <h2 className="text-base font-semibold text-bm-text">Restaurant configuration</h2>
+            <p className="text-xs text-bm-muted">
+              Default reporting window: <span className="font-semibold">{dateRangePreset}</span>
+            </p>
+          </div>
+        </div>
+        <StatusBadge tone={roleTone(restaurant.role)}>{restaurant.role}</StatusBadge>
+      </div>
+
+      {!isOwner && (
+        <p className="mt-4 rounded-xl border border-bm-border bg-slate-50 px-3.5 py-2.5 text-xs text-bm-muted">
+          Read-only view: only restaurant owners can modify restaurant configuration.
+        </p>
+      )}
+
+      <form className="mt-5 space-y-4" onSubmit={(e) => void handleSaveSettings(e)}>
+        {saveError && (
+          <ErrorState message={saveError} title="Could not update restaurant settings" />
+        )}
+        <FormInput
+          disabled={!isOwner}
+          error={fieldErrors.name}
+          label="Restaurant name"
+          onChange={(event) => {
+            setNameInput(event.target.value)
+            setFieldErrors((prev) => ({ ...prev, name: undefined }))
+          }}
+          value={nameInput}
+        />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <FormInput
+              disabled={!isOwner}
+              error={fieldErrors.timezone}
+              label="IANA timezone"
+              list="bizmind-settings-timezones"
+              onChange={(event) => {
+                setTimezoneInput(event.target.value)
+                setFieldErrors((prev) => ({ ...prev, timezone: undefined }))
+              }}
+              value={timezoneInput}
+            />
+            <datalist id="bizmind-settings-timezones">
+              {COMMON_TIMEZONES.map((tz) => (
+                <option key={tz} value={tz} />
+              ))}
+            </datalist>
+          </div>
+          <FormInput
+            disabled={!isOwner}
+            error={fieldErrors.currency}
+            label="Currency (ISO 4217)"
+            maxLength={3}
+            onChange={(event) => {
+              setCurrencyInput(event.target.value.toUpperCase())
+              setFieldErrors((prev) => ({ ...prev, currency: undefined }))
+            }}
+            value={currencyInput}
+          />
+        </div>
+        {isOwner && (
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <PrimaryButton disabled={saving} type="submit">
+              {saving ? 'Saving settings...' : 'Save restaurant settings'}
+            </PrimaryButton>
+            <Link
+              className="text-xs font-semibold text-bm-blue-700 hover:underline"
+              to={`/restaurants/${restaurant.id}`}
+            >
+              View restaurant details
+            </Link>
+          </div>
+        )}
+      </form>
+    </InteractiveCard>
+  )
+}
+
+export function SettingsPage() {
+  const { restaurant, branches, dateRangePreset, refreshRestaurants } = useWorkspace()
+
+  const [readiness, setReadiness] = useState<HealthStatusResponse | null>(null)
+  const [readinessLoading, setReadinessLoading] = useState(true)
+  const [readinessError, setReadinessError] = useState<string | null>(null)
+  const [toast, setToast] = useState<string | null>(null)
+
+  const checkReadiness = useCallback(async () => {
+    setReadinessLoading(true)
+    setReadinessError(null)
+    try {
+      setReadiness(await getSystemReadiness())
+    } catch (requestError) {
+      setReadiness(null)
+      setReadinessError(getApiErrorMessage(requestError))
+    } finally {
+      setReadinessLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    getSystemReadiness()
+      .then((res) => {
+        if (active) {
+          setReadiness(res)
+          setReadinessError(null)
+        }
+      })
+      .catch((requestError: unknown) => {
+        if (active) {
+          setReadiness(null)
+          setReadinessError(getApiErrorMessage(requestError))
+        }
+      })
+      .finally(() => {
+        if (active) setReadinessLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const branchColumns: Array<DataTableColumn<Branch>> = [
+    {
+      key: 'name',
+      header: 'Branch',
+      render: (branch) => (
+        <Link
+          className="font-medium text-bm-text transition hover:text-bm-blue-700"
+          to={`/branches/${branch.id}`}
+        >
+          {branch.name}
+        </Link>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (branch) => (
+        <StatusBadge tone={branch.is_active ? 'success' : 'neutral'}>
+          {branch.is_active ? 'Active' : 'Inactive'}
+        </StatusBadge>
+      ),
+    },
+    {
+      key: 'timezone',
+      header: 'Timezone',
+      render: (branch) => branch.timezone ?? restaurant.timezone,
+    },
+    {
+      key: 'phone',
+      header: 'Phone',
+      render: (branch) => branch.phone ?? '—',
+    },
+  ]
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        actions={
+          <SecondaryButton onClick={() => void checkReadiness()} type="button">
+            <RefreshCw aria-hidden="true" size={16} />
+            Check readiness
+          </SecondaryButton>
+        }
+        description="Restaurant configuration, branch directory, and live backend readiness."
+        eyebrow="Administration"
+        title="Settings"
+      />
+
+      {toast && <ToastNotification message={toast} onDismiss={() => setToast(null)} tone="success" />}
+
+      <StaggerContainer className="grid gap-4 lg:grid-cols-2">
+        <StaggerItem>
+          <RestaurantConfigForm
+            dateRangePreset={dateRangePreset}
+            key={restaurant.id}
+            onSaved={setToast}
+            refreshRestaurants={refreshRestaurants}
+            restaurant={restaurant}
+          />
+        </StaggerItem>
+
+        <StaggerItem>
+          {readinessLoading ? (
+            <div aria-label="Checking system readiness..." role="status">
+              <span className="sr-only">Checking system readiness...</span>
+              <KpiCardSkeleton />
+            </div>
+          ) : readinessError ? (
+            <ErrorState
+              message={readinessError}
+              onRetry={() => void checkReadiness()}
+              title="Backend readiness check failed"
+            />
+          ) : (
+            <InteractiveCard className="rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span className="flex size-10 items-center justify-center rounded-xl bg-emerald-50 text-bm-success">
+                    <CheckCircle2 aria-hidden="true" size={20} />
+                  </span>
+                  <div>
+                    <h2 className="text-base font-semibold text-bm-text">System readiness</h2>
+                    <p className="text-xs text-bm-muted">Live status from /api/v1/ready</p>
+                  </div>
+                </div>
+                <StatusBadge tone={readiness?.status === 'ready' ? 'success' : 'warning'}>
+                  {readiness?.status ?? 'Unknown'}
+                </StatusBadge>
+              </div>
+              <p className="mt-4 text-sm leading-6 text-bm-muted">
+                PostgreSQL connectivity and core API readiness checks are active and responding. Secrets and provider credentials are never exposed in the client workspace.
+              </p>
+            </InteractiveCard>
+          )}
+        </StaggerItem>
+      </StaggerContainer>
+
+      <section className="rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <GitBranch aria-hidden="true" className="text-bm-blue-700" size={18} />
+            <div>
+              <h2 className="text-base font-semibold text-bm-text">Branch configuration</h2>
+              <p className="text-xs text-bm-muted">
+                Active and inactive branches configured for {restaurant.name}.
+              </p>
+            </div>
+          </div>
+          <Link className="text-xs font-semibold text-bm-blue-700 hover:underline" to="/branches">
+            Manage branches
+          </Link>
+        </div>
+        <DataTable
+          columns={branchColumns}
+          emptyDescription="Create a branch under Branches to enable branch-scoped analytics, inventory, and orders."
+          emptyTitle="No branches configured"
+          getRowKey={(b) => b.id}
+          rows={branches}
+        />
+      </section>
+    </div>
+  )
+}

@@ -9,7 +9,6 @@ import {
   EmptyState,
   ErrorState,
   FormInput,
-  LoadingState,
   Modal,
   PageHeader,
   Pagination,
@@ -20,6 +19,7 @@ import {
   ToastNotification,
   type DataTableColumn,
 } from '../../components/ui'
+import { TableSkeleton } from '../../components/Skeletons'
 import { useWorkspace } from '../workspace/useWorkspace'
 import {
   formatDecimal,
@@ -241,7 +241,7 @@ function IngredientsPage() {
       </div>
 
       {loading && ingredients.length === 0 ? (
-        <LoadingState label="Loading ingredients..." />
+        <TableSkeleton columns={5} label="Loading ingredients..." rows={5} />
       ) : error ? (
         <ErrorState
           message={error}

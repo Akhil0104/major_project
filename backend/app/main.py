@@ -19,7 +19,7 @@ def create_app() -> FastAPI:
         finally:
             dispose_engine()
 
-    application = FastAPI(title="BizMind API", version="0.1.0", lifespan=lifespan)
+    application = FastAPI(title="BizMind API", version="0.1.0", debug=False, lifespan=lifespan)
     application.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,

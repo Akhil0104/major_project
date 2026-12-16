@@ -9,5 +9,16 @@ export default defineConfig({
       '/api': 'http://127.0.0.1:8000',
     },
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/framer-motion') || id.includes('node_modules\\framer-motion')) {
+            return 'motion'
+          }
+        },
+      },
+    },
+  },
   test: { environment: 'jsdom' },
 })
