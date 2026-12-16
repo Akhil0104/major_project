@@ -1,0 +1,38 @@
+from fastapi.testclient import TestClient
+
+
+def test_health_endpoint_returns_api_status() -> None:
+    from app.main import app
+
+    client = TestClient(app)
+    response = client.get("/api/v1/health")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+def test_readiness_endpoint_checks_database(client: TestClient) -> None:
+    response = client.get("/api/v1/ready")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ready"}
+
+
+def test_readiness_endpoint_reports_database_failure(client: TestClient) -> None:
+    from sqlalchemy.exc import OperationalError
+
+    from app.db.session import get_db
+    from app.main import app
+
+    class UnavailableSession:
+        def execute(self, statement):
+            raise OperationalError(statement, {}, RuntimeError("database unavailable"))
+
+    def override_unavailable_db():
+        yield UnavailableSession()
+
+    app.dependency_overrides[get_db] = override_unavailable_db
+    response = client.get("/api/v1/ready")
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Database readiness check failed."

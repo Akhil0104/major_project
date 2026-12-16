@@ -1,0 +1,46 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Node.js and frontend build output
+node_modules/
+frontend/dist/
+frontend/.vite/
+coverage/
+
+# Local databases, backups, and private uploaded datasets
+*.db
+*.sqlite
+*.sqlite3
+*.sql
+*.dump
+*.csv
+*.xlsx
+uploads/
+
+# IDE and operating system files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Logs and temporary files
+*.log
+*.tmp
+*.swp
