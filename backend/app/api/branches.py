@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, HTTPException, status
 
 from app.api.dependencies import CurrentUser, DatabaseSession
 from app.schemas.tenancy import (
@@ -16,7 +16,8 @@ from app.services.branches import (
     update_restaurant_branch,
 )
 from app.services.restaurants import (
-    require_restaurant_membership,
+    get_membership_for_user,
+    require_branch_access,
     require_restaurant_role,
 )
 
@@ -31,13 +32,15 @@ def list_branches(
     is_active: bool | None = None,
     search: str | None = None,
 ) -> BranchListResponse:
-    require_restaurant_membership(session, current_user.id, restaurant_id)
+    membership = get_membership_for_user(session, current_user.id, restaurant_id)
     branches = list_restaurant_branches(
         session,
         restaurant_id,
         is_active=is_active,
         search=search,
     )
+    if membership.branch_id is not None:
+        branches = [b for b in branches if b.id == membership.branch_id]
     return BranchListResponse(
         items=[BranchResponse.model_validate(branch) for branch in branches]
     )
@@ -57,6 +60,12 @@ def create_branch(
         {"owner", "manager"},
         detail="This restaurant role cannot manage branches.",
     )
+    membership = get_membership_for_user(session, current_user.id, restaurant_id)
+    if membership.branch_id is not None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Branch-scoped managers cannot create new branches.",
+        )
     branch = create_restaurant_branch(session, restaurant_id, payload)
     return BranchResponse.model_validate(branch)
 
@@ -68,7 +77,7 @@ def get_branch(
     current_user: CurrentUser,
     session: DatabaseSession,
 ) -> BranchResponse:
-    require_restaurant_membership(session, current_user.id, restaurant_id)
+    require_branch_access(session, current_user.id, restaurant_id, branch_id)
     branch = get_restaurant_branch_or_404(session, restaurant_id, branch_id)
     return BranchResponse.model_validate(branch)
 
@@ -88,5 +97,6 @@ def update_branch(
         {"owner", "manager"},
         detail="This restaurant role cannot manage branches.",
     )
+    require_branch_access(session, current_user.id, restaurant_id, branch_id)
     branch = update_restaurant_branch(session, restaurant_id, branch_id, payload)
     return BranchResponse.model_validate(branch)

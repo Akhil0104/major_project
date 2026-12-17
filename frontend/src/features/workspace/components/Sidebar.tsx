@@ -4,38 +4,32 @@ import {
   BrainCircuit,
   ChevronDown,
   CircleDollarSign,
-  FileUp,
-  FolderTree,
   LayoutDashboard,
-  MenuSquare,
   PackageOpen,
   PanelLeftClose,
   PanelLeftOpen,
   Receipt,
-  ShoppingBasket,
   Sparkles,
   Store,
-  Truck,
   UsersRound,
   Utensils,
   UserRound,
-  Bell,
   Settings2,
-  ClipboardList,
   GitBranch,
-  Lightbulb,
   X,
   type LucideIcon,
 } from 'lucide-react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { BIZMIND_EASE } from '../../../components/motionConfig'
+import { isRouteAllowedForRole, ROLE_META, type AppRole } from '../roleAccess'
 
 type SidebarProps = {
   mobileOpen: boolean
   onClose: () => void
   collapsed: boolean
   onToggleCollapse: () => void
+  activeRole?: AppRole
 }
 
 type NavigationItem = {
@@ -50,7 +44,7 @@ type NavigationSection = {
   items: NavigationItem[]
 }
 
-const navigationSections: NavigationSection[] = [
+const OWNER_SECTIONS: NavigationSection[] = [
   {
     label: 'Overview',
     icon: LayoutDashboard,
@@ -62,29 +56,86 @@ const navigationSections: NavigationSection[] = [
     items: [
       { label: 'Restaurants', to: '/restaurants', icon: Store },
       { label: 'Branches', to: '/branches', icon: GitBranch },
-      { label: 'Menu Categories', to: '/menu-categories', icon: FolderTree },
       { label: 'Menu Management', to: '/menu', icon: Utensils },
-      { label: 'Recipes', to: '/recipes', icon: ClipboardList },
-      { label: 'Ingredients', to: '/ingredients', icon: Boxes },
-      { label: 'Orders', to: '/orders', icon: ShoppingBasket },
       { label: 'Sales', to: '/sales', icon: CircleDollarSign },
-      { label: 'Sales Import', to: '/data', icon: FileUp },
       { label: 'Inventory', to: '/inventory', icon: Boxes },
-      { label: 'Suppliers', to: '/suppliers', icon: Truck },
-      { label: 'Purchases', to: '/purchases', icon: PackageOpen },
-      { label: 'Food Waste', to: '/waste', icon: MenuSquare },
-      { label: 'Expenses', to: '/expenses', icon: Receipt },
+      { label: 'Suppliers & Procurement', to: '/purchases', icon: PackageOpen },
+      { label: 'Waste & Expenses', to: '/expenses', icon: Receipt },
     ],
   },
   {
     label: 'Business Intelligence',
     icon: BarChart3,
+    items: [{ label: 'Analytics', to: '/analytics', icon: BarChart3 }],
+  },
+  {
+    label: 'AI Intelligence',
+    icon: BrainCircuit,
     items: [
+      { label: 'Intelligence Radar', to: '/ai-insights', icon: BrainCircuit },
+      { label: 'AI Copilot', to: '/copilot', icon: Sparkles },
+    ],
+  },
+  {
+    label: 'Administration',
+    icon: Settings2,
+    items: [
+      { label: 'Users & Roles', to: '/users', icon: UsersRound },
+      { label: 'Settings', to: '/settings', icon: Settings2 },
+      { label: 'Profile', to: '/profile', icon: UserRound },
+    ],
+  },
+]
+
+const MANAGER_SECTIONS: NavigationSection[] = [
+  {
+    label: 'Overview',
+    icon: LayoutDashboard,
+    items: [{ label: 'Dashboard', to: '/dashboard', icon: LayoutDashboard }],
+  },
+  {
+    label: 'Restaurant Operations',
+    icon: Store,
+    items: [
+      { label: 'Menu Management', to: '/menu', icon: Utensils },
+      { label: 'Sales Management', to: '/sales', icon: CircleDollarSign },
+      { label: 'Inventory', to: '/inventory', icon: Boxes },
+      { label: 'Suppliers & Procurement', to: '/purchases', icon: PackageOpen },
+      { label: 'Waste & Expenses', to: '/expenses', icon: Receipt },
+    ],
+  },
+  {
+    label: 'Business Intelligence',
+    icon: BarChart3,
+    items: [{ label: 'Analytics', to: '/analytics', icon: BarChart3 }],
+  },
+  {
+    label: 'AI Intelligence',
+    icon: BrainCircuit,
+    items: [
+      { label: 'Intelligence Radar', to: '/ai-insights', icon: BrainCircuit },
+      { label: 'AI Copilot', to: '/copilot', icon: Sparkles },
+    ],
+  },
+  {
+    label: 'Account',
+    icon: UserRound,
+    items: [{ label: 'Profile', to: '/profile', icon: UserRound }],
+  },
+]
+
+const ANALYST_SECTIONS: NavigationSection[] = [
+  {
+    label: 'Overview',
+    icon: LayoutDashboard,
+    items: [{ label: 'Dashboard', to: '/dashboard', icon: LayoutDashboard }],
+  },
+  {
+    label: 'Business Intelligence',
+    icon: BarChart3,
+    items: [
+      { label: 'Sales Overview', to: '/sales', icon: CircleDollarSign },
       { label: 'Analytics', to: '/analytics', icon: BarChart3 },
-      { label: 'Menu Profitability', to: '/menu-profitability', icon: CircleDollarSign },
-      { label: 'Demand Forecasting', to: '/forecasts', icon: ClipboardList },
-      { label: 'Ingredient Planner', to: '/ingredient-planner', icon: Boxes },
-      { label: 'Reports', to: '/reports', icon: FileUp },
     ],
   },
   {
@@ -93,31 +144,39 @@ const navigationSections: NavigationSection[] = [
     items: [
       { label: 'Intelligence Radar', to: '/ai-insights', icon: BrainCircuit },
       { label: 'AI Copilot', to: '/copilot', icon: Sparkles },
-      { label: 'Recommendations', to: '/recommendations', icon: Lightbulb },
     ],
   },
   {
-    label: 'Administration',
-    icon: Settings2,
-    items: [
-      { label: 'Users', to: '/users', icon: UsersRound },
-      { label: 'Notifications', to: '/notifications', icon: Bell },
-      { label: 'Settings', to: '/settings', icon: Settings2 },
-      { label: 'Profile', to: '/profile', icon: UserRound },
-    ],
+    label: 'Account',
+    icon: UserRound,
+    items: [{ label: 'Profile', to: '/profile', icon: UserRound }],
   },
 ]
+
+const SECTIONS_BY_ROLE: Record<AppRole, NavigationSection[]> = {
+  owner: OWNER_SECTIONS,
+  manager: MANAGER_SECTIONS,
+  analyst: ANALYST_SECTIONS,
+}
 
 function NavigationContent({
   collapsed,
   onNavigate,
   pillLayoutId,
+  activeRole = 'owner',
 }: {
   collapsed: boolean
   onNavigate?: () => void
   pillLayoutId: string
+  activeRole?: AppRole
 }) {
   const { pathname } = useLocation()
+  const visibleSections = SECTIONS_BY_ROLE[activeRole]
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => isRouteAllowedForRole(item.to, activeRole)),
+    }))
+    .filter((section) => section.items.length > 0)
 
   function isRouteActive(to: string, navLinkActive: boolean) {
     if (navLinkActive) return true
@@ -140,7 +199,7 @@ function NavigationContent({
           <span className="min-w-0">
             <span className="block text-lg font-semibold tracking-tight">BizMind</span>
             <span className="block text-[10px] font-medium tracking-wide text-slate-400">
-              RESTAURANT INTELLIGENCE
+              {ROLE_META[activeRole].label} WORKSPACE
             </span>
           </span>
         )}
@@ -151,7 +210,7 @@ function NavigationContent({
         className={`mt-7 flex-1 space-y-3 overflow-y-auto pb-5 ${collapsed ? 'overflow-x-visible' : ''
           }`}
       >
-        {navigationSections.map(({ label, icon: SectionIcon, items }) => (
+        {visibleSections.map(({ label, icon: SectionIcon, items }) => (
           <details className="group/nav-section" key={label} open>
             <summary
               aria-label={collapsed ? label : undefined}
@@ -244,6 +303,7 @@ export default function Sidebar({
   onClose,
   collapsed,
   onToggleCollapse,
+  activeRole = 'owner',
 }: SidebarProps) {
   const widthClass = collapsed ? 'w-20 px-2' : 'w-72 px-4'
 
@@ -253,6 +313,7 @@ export default function Sidebar({
         className={`fixed inset-y-0 left-0 z-40 hidden flex-col bg-bm-navy-950 py-5 text-white shadow-xl transition-[width] duration-200 lg:flex ${widthClass}`}
       >
         <NavigationContent
+          activeRole={activeRole}
           collapsed={collapsed}
           pillLayoutId={mobileOpen ? 'desktopNavPill' : 'activeNavPill'}
         />
@@ -306,6 +367,7 @@ export default function Sidebar({
                 </button>
               </div>
               <NavigationContent
+                activeRole={activeRole}
                 collapsed={false}
                 onNavigate={onClose}
                 pillLayoutId="mobileNavPill"

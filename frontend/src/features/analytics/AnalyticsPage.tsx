@@ -1,7 +1,6 @@
 import {
   BarChart3,
   CircleDollarSign,
-  Download,
   RefreshCw,
   ShoppingBag,
   TrendingUp,
@@ -40,6 +39,25 @@ import { formatDecimal, formatMoney, formatPercent } from '../menu/menuEngineeri
 import { dashboardDateRanges } from '../shared/dateRange'
 import { useWorkspace } from '../workspace/useWorkspace'
 import { AiBusinessReportSection } from './AiBusinessReportSection'
+import { IngredientPlanningSection } from './IngredientPlanningSection'
+import MenuProfitabilityPage from '../menu/MenuProfitabilityPage'
+import DemandForecastPage from '../demand/DemandForecastPage'
+import ReportsPage from '../reports/ReportsPage'
+
+export type AnalyticsTab =
+  | 'overview'
+  | 'profitability'
+  | 'forecasting'
+  | 'ingredients'
+  | 'reports'
+
+const ANALYTICS_TABS: Array<{ id: AnalyticsTab; label: string }> = [
+  { id: 'overview', label: 'Business Overview' },
+  { id: 'profitability', label: 'Menu Profitability' },
+  { id: 'forecasting', label: 'Demand Forecasting' },
+  { id: 'ingredients', label: 'Ingredient Planning' },
+  { id: 'reports', label: 'Reports' },
+]
 
 function formatDeltaLabel(pct: string | null, previousRangeLabel: string) {
   if (pct === null) return `No prior sales in ${previousRangeLabel}`
@@ -54,8 +72,9 @@ function sourceLabel(source: 'order' | 'import' | 'manual') {
   return 'Manual Entries'
 }
 
-function AnalyticsPage() {
+function AnalyticsPage({ initialTab = 'overview' }: { initialTab?: AnalyticsTab } = {}) {
   const { restaurant, branches, selectedBranchId, dateRangePreset } = useWorkspace()
+  const [activeTab, setActiveTab] = useState<AnalyticsTab>(initialTab)
 
   const [preset, setPreset] = useState<DateRangePreset>(dateRangePreset)
   const [useCustomDates, setUseCustomDates] = useState(false)
@@ -78,7 +97,7 @@ function AnalyticsPage() {
   const activeBranchParam = branchFilter !== 'all' ? branchFilter : undefined
 
   const [analytics, setAnalytics] = useState<SalesAnalytics | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(initialTab === 'overview')
   const [error, setError] = useState<string | null>(null)
   const [reloadToken, setReloadToken] = useState(0)
 
@@ -99,6 +118,9 @@ function AnalyticsPage() {
   }, [restaurant.id, startDate, endDate, activeBranchParam, granularity])
 
   useEffect(() => {
+    if (activeTab !== 'overview') {
+      return
+    }
     let active = true
     getSalesAnalytics(restaurant.id, startDate, endDate, {
       branch_id: activeBranchParam,
@@ -121,7 +143,7 @@ function AnalyticsPage() {
     return () => {
       active = false
     }
-  }, [restaurant.id, startDate, endDate, activeBranchParam, granularity, reloadToken])
+  }, [activeTab, restaurant.id, startDate, endDate, activeBranchParam, granularity, reloadToken])
 
   function handleRetry() {
     setLoading(true)
@@ -165,24 +187,46 @@ function AnalyticsPage() {
     <div className="space-y-6">
       <PageHeader
         actions={
-          <>
-            <Link
-              className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-bm-border bg-white px-4 py-2 text-sm font-semibold text-bm-text shadow-sm transition hover:bg-bm-canvas"
-              to="/reports"
-            >
-              <Download aria-hidden="true" size={15} />
-              Reports &amp; CSV Export
-            </Link>
-            <SecondaryButton disabled={loading} onClick={() => void refreshData()}>
-              <RefreshCw aria-hidden="true" className={loading ? 'animate-spin' : ''} size={15} />
-              {loading ? 'Refreshing...' : 'Refresh'}
-            </SecondaryButton>
-          </>
+          <SecondaryButton disabled={loading} onClick={() => void refreshData()}>
+            <RefreshCw aria-hidden="true" className={loading ? 'animate-spin' : ''} size={15} />
+            {loading ? 'Refreshing...' : 'Refresh'}
+          </SecondaryButton>
         }
-        description={`Time-series revenue trends, branch comparisons, source attribution, and item rankings (${startDate} through ${endDate}).`}
+        description={`Unified business overview, menu profitability, demand forecasting, ingredient planning, and reports (${startDate} through ${endDate}).`}
         eyebrow={`${restaurant.name} · Business intelligence`}
         title="Sales analytics"
       />
+
+      <div
+        aria-label="Analytics sections"
+        className="flex flex-wrap gap-2 border-b border-bm-border pb-3"
+        role="tablist"
+      >
+        {ANALYTICS_TABS.map((tab) => (
+          <button
+            aria-selected={activeTab === tab.id}
+            className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
+              activeTab === tab.id
+                ? 'bg-bm-navy-900 text-white shadow-sm'
+                : 'border border-bm-border bg-white text-bm-muted hover:text-bm-text'
+            }`}
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id)}
+            role="tab"
+            type="button"
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === 'profitability' && <MenuProfitabilityPage embedded />}
+      {activeTab === 'forecasting' && <DemandForecastPage />}
+      {activeTab === 'ingredients' && <IngredientPlanningSection />}
+      {activeTab === 'reports' && <ReportsPage embedded />}
+
+      {activeTab === 'overview' && (
+        <>
 
       <section className="rounded-2xl border border-bm-border bg-white p-4 shadow-bm-card sm:p-5">
         <div className="flex flex-wrap items-end gap-3">
@@ -613,6 +657,8 @@ function AnalyticsPage() {
         restaurantId={restaurant.id}
         startDate={startDate}
       />
+        </>
+      )}
     </div>
   )
 }

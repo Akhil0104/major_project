@@ -348,3 +348,66 @@ def test_email_delivery_failure_returns_503_without_orphaned_success(otp_client,
     res = client.post("/api/v1/auth/email-verification/send", headers=headers)
     assert res.status_code == 503
     assert "SMTP delivery failed" in res.json()["detail"]
+
+
+def test_mail_env_vars_configure_gmail_smtp_and_deliver_email(monkeypatch):
+    from app.services.email import build_password_reset_message, deliver_email
+
+    for var in (
+        "BIZMIND_SMTP_HOST",
+        "BIZMIND_SMTP_PORT",
+        "BIZMIND_SMTP_USERNAME",
+        "BIZMIND_SMTP_PASSWORD",
+        "BIZMIND_SMTP_FROM",
+        "BIZMIND_SMTP_USE_TLS",
+    ):
+        monkeypatch.delenv(var, raising=False)
+
+    monkeypatch.setenv("MAIL_SERVER", "smtp.gmail.com")
+    monkeypatch.setenv("MAIL_PORT", "587")
+    monkeypatch.setenv("MAIL_USERNAME", "sender@example.com")
+    monkeypatch.setenv("MAIL_PASSWORD", "test-app-password-value")
+    monkeypatch.setenv("MAIL_FROM", "sender@example.com")
+    monkeypatch.setenv("MAIL_STARTTLS", "true")
+
+    settings = Settings(_env_file=None)
+    assert settings.smtp_host == "smtp.gmail.com"
+    assert settings.smtp_port == 587
+    assert settings.smtp_username == "sender@example.com"
+    assert settings.smtp_password is not None
+    assert settings.smtp_password.get_secret_value() == "test-app-password-value"
+    assert settings.smtp_from == "sender@example.com"
+    assert settings.smtp_use_tls is True
+    assert settings.is_smtp_configured is True
+
+    calls: list[tuple[str, object]] = []
+
+    class FakeSmtp:
+        def __init__(self, host: str, port: int, timeout: int = 10) -> None:
+            calls.append(("init", (host, port, timeout)))
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def starttls(self) -> None:
+            calls.append(("starttls", True))
+
+        def login(self, username: str, password: str) -> None:
+            calls.append(("login", (username, password)))
+
+        def send_message(self, msg) -> None:
+            calls.append(("send_message", (msg["From"], msg["To"], msg["Subject"])))
+
+    monkeypatch.setattr("app.services.email.smtplib.SMTP", FakeSmtp)
+
+    payload = build_password_reset_message("user@example.com", "123456", 5)
+    deliver_email(settings, payload)
+
+    assert calls[0] == ("init", ("smtp.gmail.com", 587, 10))
+    assert calls[1] == ("starttls", True)
+    assert calls[2] == ("login", ("sender@example.com", "test-app-password-value"))
+    assert calls[3][0] == "send_message"
+    assert calls[3][1][:2] == ("sender@example.com", "user@example.com")

@@ -13,13 +13,18 @@ from app.services.restaurants import get_restaurant_for_member, require_restaura
 router = APIRouter(prefix="/restaurants", tags=["restaurants"])
 
 
-def serialize_restaurant(restaurant: Restaurant, role: str) -> RestaurantResponse:
+def serialize_restaurant(
+    restaurant: Restaurant,
+    role: str,
+    assigned_branch_id: UUID | None = None,
+) -> RestaurantResponse:
     return RestaurantResponse(
         id=restaurant.id,
         name=restaurant.name,
         timezone=restaurant.timezone,
         currency=restaurant.currency,
         role=role,
+        assigned_branch_id=assigned_branch_id,
         created_at=restaurant.created_at,
         updated_at=restaurant.updated_at,
     )
@@ -31,12 +36,15 @@ def list_restaurants(
     session: DatabaseSession,
 ) -> list[RestaurantResponse]:
     rows = session.execute(
-        select(Restaurant, RestaurantMembership.role)
+        select(Restaurant, RestaurantMembership.role, RestaurantMembership.branch_id)
         .join(RestaurantMembership, RestaurantMembership.restaurant_id == Restaurant.id)
         .where(RestaurantMembership.user_id == current_user.id)
         .order_by(Restaurant.name)
     )
-    return [serialize_restaurant(restaurant, role) for restaurant, role in rows]
+    return [
+        serialize_restaurant(restaurant, role, branch_id)
+        for restaurant, role, branch_id in rows
+    ]
 
 
 @router.post("", response_model=RestaurantResponse, status_code=status.HTTP_201_CREATED)
@@ -71,7 +79,13 @@ def get_restaurant(
     session: DatabaseSession,
 ) -> RestaurantResponse:
     restaurant, role = get_restaurant_for_member(session, current_user.id, restaurant_id)
-    return serialize_restaurant(restaurant, role)
+    membership_branch_id = session.scalar(
+        select(RestaurantMembership.branch_id).where(
+            RestaurantMembership.user_id == current_user.id,
+            RestaurantMembership.restaurant_id == restaurant_id,
+        )
+    )
+    return serialize_restaurant(restaurant, role, membership_branch_id)
 
 
 @router.patch("/{restaurant_id}", response_model=RestaurantResponse)
@@ -100,4 +114,10 @@ def update_restaurant(
 
     commit_session(session)
     session.refresh(restaurant)
-    return serialize_restaurant(restaurant, role)
+    membership_branch_id = session.scalar(
+        select(RestaurantMembership.branch_id).where(
+            RestaurantMembership.user_id == current_user.id,
+            RestaurantMembership.restaurant_id == restaurant_id,
+        )
+    )
+    return serialize_restaurant(restaurant, role, membership_branch_id)

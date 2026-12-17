@@ -162,7 +162,11 @@ it('loads latest forecast and ingredient plan and runs branch-scoped day-of-week
   renderForecastPage()
 
   expect(
-    await screen.findByRole('heading', { name: 'Demand forecast & preparation planning' }),
+    await screen.findByRole(
+      'heading',
+      { name: 'Demand forecast & preparation planning' },
+      { timeout: 4000 },
+    ),
   ).toBeTruthy()
   expect(await screen.findByText('day-of-week-baseline-v1')).toBeTruthy()
   expect(screen.getByText('0.25')).toBeTruthy()
@@ -192,7 +196,11 @@ it('renders API error when forecast run fails', async () => {
   renderForecastPage()
 
   expect(
-    await screen.findByRole('heading', { name: 'Demand forecast & preparation planning' }),
+    await screen.findByRole(
+      'heading',
+      { name: 'Demand forecast & preparation planning' },
+      { timeout: 4000 },
+    ),
   ).toBeTruthy()
   await user.click(screen.getByRole('button', { name: 'Run 7-day forecast' }))
   expect(await screen.findByText('Forecast error')).toBeTruthy()

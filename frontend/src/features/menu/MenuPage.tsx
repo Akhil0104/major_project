@@ -8,7 +8,7 @@ import {
   getIngredients,
   getMenuProfitability,
 } from '../../api/intelligenceApi'
-import { getMenuCategories } from '../../api/menuCategoryApi'
+import { getMenuCategories, updateMenuCategory } from '../../api/menuCategoryApi'
 import { createMenuItemRecord, getMenuItems } from '../../api/menuItemApi'
 import type {
   Ingredient,
@@ -35,6 +35,7 @@ import { TableSkeleton } from '../../components/Skeletons'
 import { recentDateRange } from '../shared/dateRange'
 import { formatRestaurantTimestamp } from '../workspace/restaurantValidation'
 import { useWorkspace } from '../workspace/useWorkspace'
+import CategoryFormModal from './components/CategoryFormModal'
 import MenuItemFormModal from './components/MenuItemFormModal'
 import { formatPercent, getQuadrantMeta } from './menuEngineering'
 
@@ -61,6 +62,9 @@ function MenuPage() {
   const [page, setPage] = useState(1)
   const [modalMode, setModalMode] = useState<'create' | 'edit' | null>(null)
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null)
+  const [categoryModalMode, setCategoryModalMode] = useState<'create' | 'edit' | null>(null)
+  const [editingCategory, setEditingCategory] = useState<MenuCategory | null>(null)
+  const [togglingCategoryId, setTogglingCategoryId] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
 
   const [ingredientName, setIngredientName] = useState('')
@@ -189,6 +193,32 @@ function MenuPage() {
     setToast(wasEdit ? `Updated menu item "${saved.name}".` : `Created menu item "${saved.name}".`)
   }
 
+  async function handleCategorySaved(saved: MenuCategory) {
+    const wasEdit = categoryModalMode === 'edit'
+    await refreshPageData()
+    setToast(wasEdit ? `Updated category "${saved.name}".` : `Created category "${saved.name}".`)
+  }
+
+  async function handleToggleCategoryActive(category: MenuCategory) {
+    if (!canManageMenu || togglingCategoryId) return
+    setTogglingCategoryId(category.id)
+    try {
+      const updated = await updateMenuCategory(restaurant.id, category.id, {
+        is_active: !category.is_active,
+      })
+      await refreshPageData()
+      setToast(
+        updated.is_active
+          ? `Activated category "${updated.name}".`
+          : `Deactivated category "${updated.name}".`,
+      )
+    } catch (requestError) {
+      setCatalogError(getApiErrorMessage(requestError))
+    } finally {
+      setTogglingCategoryId(null)
+    }
+  }
+
   async function handleIngredientSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setBusy(true)
@@ -293,15 +323,17 @@ function MenuPage() {
       ),
     },
     {
-      key: 'recipe',
-      header: 'Recipe',
-      render: (item) => (
-        <span className="text-xs text-bm-muted">
-          {item.recipe_line_count && item.recipe_line_count > 0
-            ? `${item.recipe_line_count} ingredient${item.recipe_line_count === 1 ? '' : 's'}`
-            : 'No recipe lines'}
-        </span>
-      ),
+      key: 'availability',
+      header: 'Status',
+      render: (item) => {
+        const cat = categories.find((c) => c.id === item.category_id)
+        const isActive = cat ? cat.is_active : true
+        return (
+          <StatusBadge tone={isActive ? 'success' : 'neutral'}>
+            {isActive ? 'Active' : 'Inactive category'}
+          </StatusBadge>
+        )
+      },
     },
     {
       key: 'updated_at',
@@ -347,13 +379,17 @@ function MenuPage() {
       <PageHeader
         actions={
           <>
-            <Link
-              className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-bm-border bg-white px-4 py-2 text-sm font-semibold text-bm-text shadow-sm transition hover:bg-bm-canvas"
-              to="/menu-categories"
-            >
-              <FolderTree aria-hidden="true" size={16} />
-              Manage categories
-            </Link>
+            {canManageMenu && (
+              <SecondaryButton
+                onClick={() => {
+                  setEditingCategory(null)
+                  setCategoryModalMode('create')
+                }}
+              >
+                <FolderTree aria-hidden="true" size={16} />
+                Add category
+              </SecondaryButton>
+            )}
             <SecondaryButton
               disabled={catalogLoading}
               onClick={() => void refreshPageData()}
@@ -378,7 +414,7 @@ function MenuPage() {
             )}
           </>
         }
-        description="Manage restaurant menu items, category assignments, pricing, recipes, and profitability."
+        description="Manage restaurant menu items, categories, pricing, descriptions, and availability."
         eyebrow={`${restaurant.name} · Menu operations`}
         title="Menu Management"
       />
@@ -399,6 +435,85 @@ function MenuPage() {
           Your role is <span className="font-semibold text-bm-text">{restaurant.role}</span>. Only restaurant owners and managers can add or edit menu items and ingredients.
         </div>
       )}
+
+      <section aria-label="Menu categories" className="rounded-2xl border border-bm-border bg-white p-5 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-bm-text">Menu categories</h2>
+            <p className="text-xs text-bm-muted">
+              Categories for <span className="font-medium text-bm-text">{restaurant.name}</span>. Select a category to filter items below.
+            </p>
+          </div>
+          {canManageMenu && (
+            <SecondaryButton
+              className="min-h-8 px-3 py-1 text-xs"
+              onClick={() => {
+                setEditingCategory(null)
+                setCategoryModalMode('create')
+              }}
+            >
+              <Plus aria-hidden="true" size={14} />
+              New category
+            </SecondaryButton>
+          )}
+        </div>
+        {categories.length === 0 ? (
+          <p className="text-sm text-bm-muted">No categories configured for {restaurant.name} yet.</p>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {categories.map((category) => (
+              <div
+                className={`flex items-center justify-between gap-2 rounded-xl border p-3 transition ${
+                  categoryFilter === category.id
+                    ? 'border-bm-blue-600 bg-bm-blue-100/30'
+                    : 'border-bm-border bg-slate-50/60'
+                }`}
+                key={category.id}
+              >
+                <button
+                  className="min-w-0 flex-1 text-left"
+                  onClick={() => {
+                    setCategoryFilter((current) => (current === category.id ? 'all' : category.id))
+                    setPage(1)
+                  }}
+                  type="button"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="truncate text-sm font-semibold text-bm-text">
+                      {category.name}
+                    </span>
+                    <StatusBadge tone={category.is_active ? 'success' : 'neutral'}>
+                      {category.is_active ? 'Active' : 'Inactive'}
+                    </StatusBadge>
+                  </div>
+                  <p className="mt-0.5 text-xs text-bm-muted">Order #{category.display_order}</p>
+                </button>
+                {canManageMenu && (
+                  <div className="flex shrink-0 items-center gap-1">
+                    <SecondaryButton
+                      aria-label={`Edit category ${category.name}`}
+                      className="min-h-7 px-2 py-1 text-xs"
+                      onClick={() => {
+                        setEditingCategory(category)
+                        setCategoryModalMode('edit')
+                      }}
+                    >
+                      Edit
+                    </SecondaryButton>
+                    <SecondaryButton
+                      className="min-h-7 px-2 py-1 text-xs"
+                      disabled={togglingCategoryId === category.id}
+                      onClick={() => void handleToggleCategoryActive(category)}
+                    >
+                      {category.is_active ? 'Deactivate' : 'Activate'}
+                    </SecondaryButton>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       <section className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -803,6 +918,16 @@ function MenuPage() {
         onClose={() => setModalMode(null)}
         onSaved={handleModalSaved}
         open={modalMode !== null}
+        restaurantId={restaurant.id}
+        restaurantName={restaurant.name}
+      />
+
+      <CategoryFormModal
+        initialCategory={editingCategory}
+        mode={categoryModalMode === 'edit' ? 'edit' : 'create'}
+        onClose={() => setCategoryModalMode(null)}
+        onSaved={handleCategorySaved}
+        open={categoryModalMode !== null}
         restaurantId={restaurant.id}
         restaurantName={restaurant.name}
       />

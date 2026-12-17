@@ -17,6 +17,17 @@ import { Link } from 'react-router-dom'
 import { getApiErrorMessage } from '../../api/client'
 import { getSystemReadiness, type HealthStatusResponse } from '../../api/healthApi'
 import { getIntelligenceRadar } from '../../api/intelligenceApi'
+import {
+  getInventoryAlerts,
+  markInventoryAlertRead,
+  type InventoryAlertRecord,
+} from '../../api/inventoryAlertsApi'
+import {
+  assignMembership,
+  getMemberships,
+  removeMembership,
+  updateMembership,
+} from '../../api/membershipApi'
 import { updateRestaurant } from '../../api/restaurantApi'
 import type {
   Branch,
@@ -24,6 +35,7 @@ import type {
   IntelligenceSignal,
   Restaurant,
   SignalSeverity,
+  TeamMembership,
 } from '../../api/types'
 import { InteractiveCard, StaggerContainer, StaggerItem } from '../../components/MotionPrimitives'
 import { KpiCardSkeleton, TableSkeleton } from '../../components/Skeletons'
@@ -603,7 +615,116 @@ export function ProfilePage() {
 
 export function UsersPage() {
   const { user } = useAuth()
-  const { restaurant } = useWorkspace()
+  const { restaurant, branches } = useWorkspace()
+  const isOwner = restaurant.role === 'owner'
+
+  const [members, setMembers] = useState<TeamMembership[]>([])
+  const [membersLoading, setMembersLoading] = useState(isOwner)
+  const [membersError, setMembersError] = useState<string | null>(null)
+  const [inviteEmail, setInviteEmail] = useState('')
+  const [inviteRole, setInviteRole] = useState<'manager' | 'analyst'>('manager')
+  const [inviteBranchId, setInviteBranchId] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [busyUserId, setBusyUserId] = useState<string | null>(null)
+  const [toast, setToast] = useState<{ tone: 'success' | 'error'; message: string } | null>(null)
+
+  const loadMembers = useCallback(async () => {
+    if (!isOwner) {
+      setMembers([])
+      setMembersLoading(false)
+      return
+    }
+    setMembersLoading(true)
+    setMembersError(null)
+    try {
+      const items = await getMemberships(restaurant.id)
+      setMembers(items)
+    } catch (requestError) {
+      setMembersError(getApiErrorMessage(requestError))
+    } finally {
+      setMembersLoading(false)
+    }
+  }, [isOwner, restaurant.id])
+
+  useEffect(() => {
+    if (!isOwner) {
+      return
+    }
+    let active = true
+    getMemberships(restaurant.id)
+      .then((items) => {
+        if (!active) return
+        setMembers(items)
+        setMembersError(null)
+      })
+      .catch((requestError) => {
+        if (!active) return
+        setMembersError(getApiErrorMessage(requestError))
+      })
+      .finally(() => {
+        if (active) setMembersLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [isOwner, restaurant.id])
+
+  async function handleAssignMember(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!isOwner || submitting) return
+    const trimmedEmail = inviteEmail.trim().toLowerCase()
+    if (!trimmedEmail || !trimmedEmail.includes('@')) {
+      setToast({ tone: 'error', message: 'Enter a valid registered user email address.' })
+      return
+    }
+    setSubmitting(true)
+    setToast(null)
+    try {
+      await assignMembership(restaurant.id, {
+        email: trimmedEmail,
+        role: inviteRole,
+        branch_id: inviteBranchId || null,
+      })
+      setInviteEmail('')
+      setInviteBranchId('')
+      setToast({ tone: 'success', message: `Authorized ${trimmedEmail} as ${inviteRole}.` })
+      await loadMembers()
+    } catch (requestError) {
+      setToast({ tone: 'error', message: getApiErrorMessage(requestError) })
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function handleRoleChange(member: TeamMembership, nextRole: 'owner' | 'manager' | 'analyst') {
+    if (!isOwner || busyUserId) return
+    setBusyUserId(member.user_id)
+    setToast(null)
+    try {
+      await updateMembership(restaurant.id, member.user_id, { role: nextRole })
+      setToast({ tone: 'success', message: `Updated ${member.email} to ${nextRole}.` })
+      await loadMembers()
+    } catch (requestError) {
+      setToast({ tone: 'error', message: getApiErrorMessage(requestError) })
+    } finally {
+      setBusyUserId(null)
+    }
+  }
+
+  async function handleRemoveMember(member: TeamMembership) {
+    if (!isOwner || busyUserId) return
+    setBusyUserId(member.user_id)
+    setToast(null)
+    try {
+      await removeMembership(restaurant.id, member.user_id)
+      setToast({ tone: 'success', message: `Removed ${member.email} from ${restaurant.name}.` })
+      await loadMembers()
+    } catch (requestError) {
+      setToast({ tone: 'error', message: getApiErrorMessage(requestError) })
+    } finally {
+      setBusyUserId(null)
+    }
+  }
 
   const roleColumns: Array<DataTableColumn<RoleDefinitionRow>> = [
     {
@@ -631,6 +752,58 @@ export function UsersPage() {
     },
   ]
 
+  const memberColumns: Array<DataTableColumn<TeamMembership>> = [
+    {
+      key: 'member',
+      header: 'Member',
+      render: (row) => (
+        <div>
+          <p className="font-medium text-bm-text">{row.full_name || row.email}</p>
+          <p className="text-xs text-bm-muted">{row.email}</p>
+        </div>
+      ),
+    },
+    {
+      key: 'branch',
+      header: 'Branch scope',
+      render: (row) => (
+        <span className="text-xs text-bm-muted">{row.branch_name || 'All branches'}</span>
+      ),
+    },
+    {
+      key: 'role',
+      header: 'Role',
+      render: (row) => (
+        <select
+          aria-label={`Role for ${row.email}`}
+          className="rounded-lg border border-bm-border bg-white px-2.5 py-1.5 text-xs font-medium text-bm-text"
+          disabled={!isOwner || busyUserId === row.user_id}
+          onChange={(event) =>
+            void handleRoleChange(row, event.target.value as 'owner' | 'manager' | 'analyst')
+          }
+          value={row.role}
+        >
+          <option value="owner">Owner</option>
+          <option value="manager">Manager</option>
+          <option value="analyst">Analyst</option>
+        </select>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      render: (row) => (
+        <SecondaryButton
+          disabled={!isOwner || busyUserId === row.user_id || row.user_id === user?.id}
+          onClick={() => void handleRemoveMember(row)}
+          type="button"
+        >
+          Remove
+        </SecondaryButton>
+      ),
+    },
+  ]
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -638,6 +811,14 @@ export function UsersPage() {
         eyebrow="Administration"
         title="Users & roles"
       />
+
+      {toast && (
+        <ToastNotification
+          message={toast.message}
+          onDismiss={() => setToast(null)}
+          tone={toast.tone}
+        />
+      )}
 
       <InteractiveCard className="rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -656,6 +837,81 @@ export function UsersPage() {
         </div>
       </InteractiveCard>
 
+      {isOwner && (
+        <section className="rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card space-y-5">
+          <div>
+            <h2 className="text-base font-semibold text-bm-text">Team directory & role assignment</h2>
+            <p className="text-xs text-bm-muted">
+              Authorize registered Manager or Analyst accounts for {restaurant.name}.
+            </p>
+          </div>
+
+          <form className="grid gap-3 md:grid-cols-4 md:items-end" onSubmit={(e) => void handleAssignMember(e)}>
+            <FormInput
+              disabled={submitting}
+              id="invite-member-email"
+              label="Registered user email"
+              onChange={(event) => setInviteEmail(event.target.value)}
+              placeholder="manager@example.com"
+              required
+              type="email"
+              value={inviteEmail}
+            />
+            <label className="block space-y-1.5 text-sm">
+              <span className="font-medium text-bm-text">Role</span>
+              <select
+                aria-label="Member role"
+                className="w-full rounded-xl border border-bm-border bg-white px-3 py-2.5 text-sm text-bm-text"
+                disabled={submitting}
+                onChange={(event) => setInviteRole(event.target.value as 'manager' | 'analyst')}
+                value={inviteRole}
+              >
+                <option value="manager">Manager</option>
+                <option value="analyst">Analyst</option>
+              </select>
+            </label>
+            <label className="block space-y-1.5 text-sm">
+              <span className="font-medium text-bm-text">Branch access</span>
+              <select
+                aria-label="Member branch access"
+                className="w-full rounded-xl border border-bm-border bg-white px-3 py-2.5 text-sm text-bm-text"
+                disabled={submitting}
+                onChange={(event) => setInviteBranchId(event.target.value)}
+                value={inviteBranchId}
+              >
+                <option value="">All branches</option>
+                {branches.map((branch) => (
+                  <option key={branch.id} value={branch.id}>
+                    {branch.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <PrimaryButton disabled={submitting} type="submit">
+              {submitting ? 'Authorizing...' : 'Authorize member'}
+            </PrimaryButton>
+          </form>
+
+          {membersLoading ? (
+            <TableSkeleton rows={3} />
+          ) : membersError ? (
+            <ErrorState message={membersError} onRetry={() => void loadMembers()} />
+          ) : members.length === 0 ? (
+            <EmptyState
+              description="No additional members have been assigned yet."
+              icon={UsersRound}
+              title="Only you in this workspace"
+            />
+          ) : (
+            <DataTable
+              columns={memberColumns}
+              getRowKey={(row) => row.user_id}
+              rows={members}
+            />
+          )}
+        </section>
+      )}
+
       <section className="rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card">
         <div className="mb-4">
           <h2 className="text-base font-semibold text-bm-text">Backend role definitions</h2>
@@ -669,12 +925,6 @@ export function UsersPage() {
           rows={BACKEND_ROLE_DEFINITIONS}
         />
       </section>
-
-      <EmptyState
-        description="Multi-user restaurant membership listing and team invitation endpoints are not yet exposed by the backend API. Role enforcement (owner, manager, analyst) remains active across all endpoints."
-        icon={UsersRound}
-        title="Team directory API not yet available"
-      />
     </div>
   )
 }
@@ -684,8 +934,12 @@ export function NotificationsPage() {
   const [preset, setPreset] = useState<DateRangePreset>(dateRangePreset)
   const { current } = useMemo(() => dashboardDateRanges(preset), [preset])
 
+  const canViewStockAlerts = restaurant.role === 'owner' || restaurant.role === 'manager'
   const [severityFilter, setSeverityFilter] = useState<string>('all')
   const [radar, setRadar] = useState<IntelligenceRadar | null>(null)
+  const [stockAlerts, setStockAlerts] = useState<InventoryAlertRecord[]>([])
+  const [selectedStockAlert, setSelectedStockAlert] = useState<InventoryAlertRecord | null>(null)
+  const [markingAlertId, setMarkingAlertId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reloadToken, setReloadToken] = useState(0)
@@ -696,10 +950,16 @@ export function NotificationsPage() {
 
   useEffect(() => {
     let active = true
-    getIntelligenceRadar(restaurant.id, current.startDate, current.endDate, activeBranchParam)
-      .then((data) => {
+    Promise.all([
+      getIntelligenceRadar(restaurant.id, current.startDate, current.endDate, activeBranchParam),
+      canViewStockAlerts
+        ? getInventoryAlerts(restaurant.id, { branch_id: activeBranchParam }).catch(() => null)
+        : Promise.resolve(null),
+    ])
+      .then(([data, alertsRes]) => {
         if (active) {
           setRadar(data)
+          setStockAlerts(alertsRes?.items ?? [])
           setError(null)
         }
       })
@@ -715,7 +975,27 @@ export function NotificationsPage() {
     return () => {
       active = false
     }
-  }, [restaurant.id, current.startDate, current.endDate, activeBranchParam, reloadToken])
+  }, [restaurant.id, current.startDate, current.endDate, activeBranchParam, reloadToken, canViewStockAlerts])
+
+  async function handleMarkStockAlertRead(alert: InventoryAlertRecord) {
+    if (!canViewStockAlerts || markingAlertId || alert.is_read) return
+    setMarkingAlertId(alert.id)
+    try {
+      const updated = await markInventoryAlertRead(restaurant.id, alert.id)
+      setStockAlerts((prev) => prev.map((item) => (item.id === updated.id ? updated : item)))
+      if (selectedStockAlert?.id === updated.id) {
+        setSelectedStockAlert(updated)
+      }
+    } finally {
+      setMarkingAlertId(null)
+    }
+  }
+
+  function alertLevelLabel(level: InventoryAlertRecord['alert_level']) {
+    if (level === 'OUT_OF_STOCK') return 'OUT OF STOCK'
+    if (level === 'CRITICAL_STOCK') return 'CRITICAL STOCK'
+    return 'LOW STOCK WARNING'
+  }
 
   function handleRetry() {
     setLoading(true)
@@ -784,6 +1064,127 @@ export function NotificationsPage() {
       <p className="rounded-xl border border-bm-border bg-slate-50 px-4 py-2.5 text-xs text-bm-muted">
         No notification inbox configured on the backend — showing real operational signals generated from your verified sales, inventory, waste, and procurement records.
       </p>
+
+      {canViewStockAlerts && stockAlerts.length > 0 && (
+        <section
+          aria-label="Low-stock inventory alerts"
+          className="rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold text-bm-text">Low-stock inventory alerts</h2>
+              <p className="text-xs text-bm-muted">
+                Automatic threshold alerts (5 units or less) for {restaurant.name}.
+              </p>
+            </div>
+            <StatusBadge tone="warning">
+              {stockAlerts.filter((a) => a.status === 'open').length} open
+            </StatusBadge>
+          </div>
+
+          <div className="divide-y divide-slate-100">
+            {stockAlerts.map((alert) => (
+              <div
+                className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"
+                key={alert.id}
+              >
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge tone={alert.severity === 'critical' ? 'critical' : 'warning'}>
+                      {alertLevelLabel(alert.alert_level)}
+                    </StatusBadge>
+                    <StatusBadge tone={alert.status === 'open' ? 'info' : 'success'}>
+                      {alert.status === 'open' ? 'Open' : 'Resolved'}
+                    </StatusBadge>
+                    {!alert.is_read && alert.status === 'open' && (
+                      <StatusBadge tone="critical">Unread</StatusBadge>
+                    )}
+                    <span className="font-semibold text-bm-text">{alert.ingredient_name}</span>
+                  </div>
+                  <p className="text-xs text-bm-muted">
+                    {restaurant.name} · {alert.branch_name ?? 'Branch'} · Available:{' '}
+                    <span className="font-semibold text-bm-text">
+                      {alert.current_quantity} {alert.unit}
+                    </span>{' '}
+                    · Triggered {new Date(alert.triggered_at).toLocaleString()}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <SecondaryButton
+                    onClick={() => setSelectedStockAlert(alert)}
+                    type="button"
+                  >
+                    View Details
+                  </SecondaryButton>
+                  {!alert.is_read && (
+                    <SecondaryButton
+                      disabled={markingAlertId === alert.id}
+                      onClick={() => void handleMarkStockAlertRead(alert)}
+                      type="button"
+                    >
+                      {markingAlertId === alert.id ? 'Marking...' : 'Mark as read'}
+                    </SecondaryButton>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <Modal
+        description="Inventory threshold alert details"
+        onClose={() => setSelectedStockAlert(null)}
+        open={selectedStockAlert !== null}
+        title={selectedStockAlert ? `${selectedStockAlert.ingredient_name} — ${alertLevelLabel(selectedStockAlert.alert_level)}` : 'Alert details'}
+      >
+        {selectedStockAlert && (
+          <div className="space-y-3 text-sm">
+            <div className="grid grid-cols-2 gap-3 rounded-xl border border-bm-border bg-slate-50 p-4">
+              <div>
+                <p className="text-xs text-bm-muted">Restaurant</p>
+                <p className="font-semibold text-bm-text">{restaurant.name}</p>
+              </div>
+              <div>
+                <p className="text-xs text-bm-muted">Branch</p>
+                <p className="font-semibold text-bm-text">{selectedStockAlert.branch_name ?? '—'}</p>
+              </div>
+              <div>
+                <p className="text-xs text-bm-muted">Current quantity</p>
+                <p className="font-semibold text-bm-text">
+                  {selectedStockAlert.current_quantity} {selectedStockAlert.unit}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-bm-muted">Severity / Status</p>
+                <p className="font-semibold text-bm-text">
+                  {alertLevelLabel(selectedStockAlert.alert_level)} ({selectedStockAlert.status})
+                </p>
+              </div>
+              <div className="col-span-2">
+                <p className="text-xs text-bm-muted">Triggered at</p>
+                <p className="font-medium text-bm-text">
+                  {new Date(selectedStockAlert.triggered_at).toLocaleString()}
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              {!selectedStockAlert.is_read && (
+                <PrimaryButton
+                  disabled={markingAlertId === selectedStockAlert.id}
+                  onClick={() => void handleMarkStockAlertRead(selectedStockAlert)}
+                  type="button"
+                >
+                  Mark as read
+                </PrimaryButton>
+              )}
+              <SecondaryButton onClick={() => setSelectedStockAlert(null)} type="button">
+                Close
+              </SecondaryButton>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {loading && !radar ? (
         <div aria-label="Loading operational alerts..." className="space-y-6" role="status">

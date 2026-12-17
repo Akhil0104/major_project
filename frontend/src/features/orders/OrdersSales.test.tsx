@@ -453,7 +453,7 @@ it('renders branch-aware SalesPage history, filters, and records branch sales', 
 
   renderRoute('/sales')
 
-  expect(await screen.findByRole('heading', { name: 'Sales' })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Sales Management' })).toBeTruthy()
   expect(await screen.findByText('Pasta')).toBeTruthy()
 
   await user.selectOptions(screen.getByLabelText('Branch (optional)'), 'branch-1')

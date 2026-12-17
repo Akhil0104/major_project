@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { Outlet } from 'react-router-dom'
+import { Link, Outlet, useLocation } from 'react-router-dom'
 import { getBranches } from '../../api/branchApi'
 import { getApiErrorMessage } from '../../api/client'
+import { getInventoryAlerts } from '../../api/inventoryAlertsApi'
 import { createRestaurant, getRestaurants } from '../../api/restaurantApi'
 import type { Branch, Restaurant } from '../../api/types'
 import { FormInput, PrimaryButton } from '../../components/ui'
@@ -10,6 +11,7 @@ import { useAuth } from '../auth/useAuth'
 import MainContent from './components/MainContent'
 import Sidebar from './components/Sidebar'
 import TopNavigation from './components/TopNavigation'
+import { isRouteAllowedForRole, ROLE_META } from './roleAccess'
 import {
   COMMON_TIMEZONES,
   validateRestaurantFields,
@@ -31,6 +33,7 @@ function resolveSelectedBranchId(items: Branch[], currentBranchId: string): stri
 
 function Workspace() {
   const { user, signOut } = useAuth()
+  const { pathname } = useLocation()
   const [restaurants, setRestaurants] = useState<Restaurant[]>([])
   const [selectedId, setSelectedId] = useState('')
   const [branches, setBranches] = useState<Branch[]>([])
@@ -42,6 +45,7 @@ function Workspace() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [unreadAlertCount, setUnreadAlertCount] = useState(0)
   const latestRestaurantIdRef = useRef('')
 
   useEffect(() => {
@@ -189,6 +193,23 @@ function Workspace() {
   const selectedBranch =
     branches.find((branch) => branch.id === selectedBranchId && branch.is_active) ?? null
 
+  useEffect(() => {
+    if (!selectedRestaurant || selectedRestaurant.role === 'analyst') {
+      return
+    }
+    let active = true
+    getInventoryAlerts(selectedRestaurant.id, { status: 'open' })
+      .then((res) => {
+        if (active) setUnreadAlertCount(res.unread_count)
+      })
+      .catch(() => {
+        if (active) setUnreadAlertCount(0)
+      })
+    return () => {
+      active = false
+    }
+  }, [selectedRestaurant])
+
   return (
     <div
       className={`min-h-screen bg-bm-canvas transition-[padding] duration-200 ${
@@ -202,6 +223,7 @@ function Workspace() {
         Skip to content
       </a>
       <Sidebar
+        activeRole={selectedRestaurant?.role}
         collapsed={sidebarCollapsed}
         mobileOpen={mobileNavigationOpen}
         onClose={() => setMobileNavigationOpen(false)}
@@ -221,6 +243,7 @@ function Workspace() {
           restaurants={restaurants}
           selectedBranchId={selectedBranch?.id ?? ''}
           selectedRestaurantId={selectedId}
+          unreadAlertCount={selectedRestaurant?.role === 'analyst' ? 0 : unreadAlertCount}
           userEmail={user?.email}
         />
         <MainContent>
@@ -241,23 +264,50 @@ function Workspace() {
               </button>
             </div>
           ) : selectedRestaurant ? (
-            <Outlet
-              context={{
-                restaurant: selectedRestaurant,
-                restaurants,
-                selectedRestaurantId: selectedId,
-                selectRestaurant: handleSelectRestaurant,
-                refreshRestaurants,
-                branches,
-                branchesLoading,
-                branchesError,
-                selectedBranch,
-                selectedBranchId: selectedBranch?.id ?? '',
-                selectBranch: handleSelectBranch,
-                refreshBranches,
-                dateRangePreset,
-              } satisfies WorkspaceContext}
-            />
+            !isRouteAllowedForRole(pathname, selectedRestaurant.role) ? (
+              <section
+                className="mx-auto max-w-xl rounded-2xl border border-amber-200 bg-white p-7 shadow-sm"
+                role="alert"
+              >
+                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-amber-700">
+                  Access restricted ({ROLE_META[selectedRestaurant.role].label})
+                </p>
+                <h2 className="mt-2 text-xl font-semibold text-bm-text">
+                  You do not have permission to view this page
+                </h2>
+                <p className="mt-2 text-sm leading-6 text-bm-muted">
+                  Your assigned role for {selectedRestaurant.name} is{' '}
+                  <span className="font-semibold text-bm-text">
+                    {ROLE_META[selectedRestaurant.role].label}
+                  </span>
+                  . Contact a restaurant Owner if you need different workspace permissions.
+                </p>
+                <Link
+                  className="mt-5 inline-flex items-center rounded-xl bg-bm-navy-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-bm-navy-800"
+                  to="/dashboard"
+                >
+                  Return to Dashboard
+                </Link>
+              </section>
+            ) : (
+              <Outlet
+                context={{
+                  restaurant: selectedRestaurant,
+                  restaurants,
+                  selectedRestaurantId: selectedId,
+                  selectRestaurant: handleSelectRestaurant,
+                  refreshRestaurants,
+                  branches,
+                  branchesLoading,
+                  branchesError,
+                  selectedBranch,
+                  selectedBranchId: selectedBranch?.id ?? '',
+                  selectBranch: handleSelectBranch,
+                  refreshBranches,
+                  dateRangePreset,
+                } satisfies WorkspaceContext}
+              />
+            )
           ) : (
             <RestaurantSetup onCreated={refreshRestaurants} />
           )}

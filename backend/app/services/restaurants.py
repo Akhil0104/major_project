@@ -63,3 +63,37 @@ def get_restaurant_for_member(
         )
     restaurant, role = row
     return restaurant, role
+
+
+def get_membership_for_user(
+    session: Session,
+    user_id: UUID,
+    restaurant_id: UUID,
+) -> RestaurantMembership:
+    membership = session.scalar(
+        select(RestaurantMembership).where(
+            RestaurantMembership.user_id == user_id,
+            RestaurantMembership.restaurant_id == restaurant_id,
+        )
+    )
+    if membership is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Restaurant was not found.",
+        )
+    return membership
+
+
+def require_branch_access(
+    session: Session,
+    user_id: UUID,
+    restaurant_id: UUID,
+    branch_id: UUID,
+) -> RestaurantMembership:
+    membership = get_membership_for_user(session, user_id, restaurant_id)
+    if membership.branch_id is not None and membership.branch_id != branch_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Your role is restricted to an assigned branch.",
+        )
+    return membership

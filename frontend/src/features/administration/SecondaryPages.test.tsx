@@ -7,6 +7,7 @@ import { ApplicationRoutes } from '../../App'
 import { getBranches } from '../../api/branchApi'
 import { getSystemReadiness, type HealthStatusResponse } from '../../api/healthApi'
 import { getIntelligenceRadar } from '../../api/intelligenceApi'
+import { getMemberships } from '../../api/membershipApi'
 import { getRestaurants, updateRestaurant } from '../../api/restaurantApi'
 import type { Branch, IntelligenceRadar, Restaurant } from '../../api/types'
 import { AuthContext, type AuthContextValue } from '../auth/AuthContext'
@@ -31,6 +32,13 @@ vi.mock('../../api/healthApi', () => ({
 
 vi.mock('../../api/intelligenceApi', () => ({
   getIntelligenceRadar: vi.fn(),
+}))
+
+vi.mock('../../api/membershipApi', () => ({
+  getMemberships: vi.fn(),
+  assignMembership: vi.fn(),
+  updateMembership: vi.fn(),
+  removeMembership: vi.fn(),
 }))
 
 const ownerAuth: AuthContextValue = {
@@ -159,15 +167,22 @@ it('renders /profile with authenticated user details, memberships, and never exp
   expect(screen.queryByText(/secret-jwt-token-must-not-render/)).toBeNull()
 })
 
-it('renders /users with active role definitions and honest team directory unavailability notice', async () => {
+it('renders /users with active role definitions and team directory management', async () => {
+  vi.mocked(getMemberships).mockResolvedValue([
+    {
+      user_id: 'user-1',
+      email: 'owner@example.com',
+      role: 'owner',
+      branch_id: null,
+      branch_name: null,
+    },
+  ])
   renderAdminRoute('/users')
 
   expect(await screen.findByRole('heading', { name: 'Users & roles' })).toBeTruthy()
   expect(screen.getByText('Backend role definitions')).toBeTruthy()
-  expect(screen.getByText('Owner')).toBeTruthy()
-  expect(screen.getByText('Manager')).toBeTruthy()
-  expect(screen.getByText('Analyst')).toBeTruthy()
-  expect(screen.getByText('Team directory API not yet available')).toBeTruthy()
+  expect(screen.getByText('Team directory & role assignment')).toBeTruthy()
+  expect((await screen.findAllByText('owner@example.com')).length).toBeGreaterThanOrEqual(2)
 })
 
 it('renders /notifications loading, alerts filtering, empty, and API error retry states', async () => {
@@ -247,18 +262,12 @@ it('renders /settings readiness loading/error/retry and saves owner restaurant u
   expect(await screen.findByText('Restaurant settings saved.')).toBeTruthy()
 })
 
-it('enforces read-only restaurant configuration on /settings for non-owner roles', async () => {
+it('blocks non-owner roles from accessing /settings', async () => {
   vi.mocked(getRestaurants).mockResolvedValueOnce([restaurants[1]])
   renderAdminRoute('/settings')
 
-  expect(await screen.findByRole('heading', { name: 'Settings' }, { timeout: 3000 })).toBeTruthy()
   expect(
-    await screen.findByText(
-      'Read-only view: only restaurant owners can modify restaurant configuration.',
-      {},
-      { timeout: 3000 },
-    ),
+    await screen.findByText('You do not have permission to view this page', {}, { timeout: 3000 }),
   ).toBeTruthy()
-  expect((screen.getByLabelText('Restaurant name') as HTMLInputElement).disabled).toBe(true)
   expect(screen.queryByRole('button', { name: 'Save restaurant settings' })).toBeNull()
 })

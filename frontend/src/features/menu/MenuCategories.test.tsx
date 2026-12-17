@@ -1,9 +1,10 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axios, { AxiosHeaders } from 'axios'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { ApplicationRoutes } from '../../App'
+import Workspace from '../workspace/Workspace'
+import MenuCategoriesPage from './MenuCategoriesPage'
 import { getBranches } from '../../api/branchApi'
 import {
   createMenuCategory,
@@ -116,7 +117,11 @@ function renderCategoriesRoute() {
   return render(
     <MemoryRouter initialEntries={['/menu-categories']}>
       <AuthContext.Provider value={ownerAuth}>
-        <ApplicationRoutes />
+        <Routes>
+          <Route element={<Workspace />}>
+            <Route path="menu-categories" element={<MenuCategoriesPage />} />
+          </Route>
+        </Routes>
       </AuthContext.Provider>
     </MemoryRouter>,
   )
@@ -317,6 +322,6 @@ it('enforces read-only view for analyst restaurant memberships', async () => {
     target: { value: 'rest-2' },
   })
 
-  expect(await screen.findByText(/Only restaurant owners and managers can manage menu categories/i)).toBeTruthy()
+  expect(await screen.findByText('You do not have permission to view this page')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Add category' })).toBeNull()
 })

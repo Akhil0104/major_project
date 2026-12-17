@@ -59,7 +59,7 @@ const ENGINEERING_QUADRANTS: MenuEngineeringQuadrant[] = [
   'dog',
 ]
 
-function MenuProfitabilityPage() {
+function MenuProfitabilityPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { restaurant, branches, selectedBranchId, dateRangePreset } = useWorkspace()
   const [preset, setPreset] = useState<DateRangePreset>(dateRangePreset)
   const { current } = useMemo(() => dashboardDateRanges(preset), [preset])
@@ -330,20 +330,22 @@ function MenuProfitabilityPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        actions={
-          <>
-            <DateRangeSelector onChange={setPreset} value={preset} />
-            <SecondaryButton disabled={loading} onClick={() => void refreshData()}>
-              <RefreshCw aria-hidden="true" className={loading ? 'animate-spin' : ''} size={15} />
-              {loading ? 'Refreshing...' : 'Refresh'}
-            </SecondaryButton>
-          </>
-        }
-        description={`Recipe-costed item pricing, contribution margins, and Menu Engineering classification (${current.startDate} through ${current.endDate}).`}
-        eyebrow={`${restaurant.name} · Business intelligence`}
-        title="Menu Profitability"
-      />
+      {!embedded && (
+        <PageHeader
+          actions={
+            <>
+              <DateRangeSelector onChange={setPreset} value={preset} />
+              <SecondaryButton disabled={loading} onClick={() => void refreshData()}>
+                <RefreshCw aria-hidden="true" className={loading ? 'animate-spin' : ''} size={15} />
+                {loading ? 'Refreshing...' : 'Refresh'}
+              </SecondaryButton>
+            </>
+          }
+          description={`Recipe-costed item pricing, contribution margins, and Menu Engineering classification (${current.startDate} through ${current.endDate}).`}
+          eyebrow={`${restaurant.name} · Business intelligence`}
+          title="Menu Profitability"
+        />
+      )}
 
       {profitability && (
         <div className="rounded-xl border border-bm-border bg-slate-50 px-4 py-3 text-xs leading-5 text-bm-muted">

@@ -12,6 +12,8 @@ from app.api.forecast import router as forecast_router
 from app.api.health import router as health_router
 from app.api.intelligence import router as intelligence_router
 from app.api.inventory import router as inventory_router
+from app.api.inventory_alerts import router as inventory_alerts_router
+from app.api.memberships import router as memberships_router
 from app.api.menu import router as menu_router
 from app.api.menu_categories import router as menu_categories_router
 from app.api.ml import router as ml_router
@@ -25,8 +27,10 @@ api_router = APIRouter()
 api_router.include_router(health_router)
 api_router.include_router(auth_router)
 api_router.include_router(restaurants_router)
+api_router.include_router(memberships_router)
 api_router.include_router(branches_router)
 api_router.include_router(inventory_router)
+api_router.include_router(inventory_alerts_router)
 api_router.include_router(procurement_router)
 api_router.include_router(expenses_router)
 api_router.include_router(intelligence_router)

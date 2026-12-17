@@ -26,6 +26,7 @@ from app.schemas.inventory import (
 )
 from app.services.audit import record_audit_event
 from app.services.branches import get_restaurant_branch_or_404
+from app.services.inventory_alerts import evaluate_branch_stock_alert
 
 QTY_QUANT = Decimal("0.0001")
 VALID_MOVEMENT_TYPES = {
@@ -178,6 +179,14 @@ def apply_stock_movement(
         created_at=now,
     )
     session.add(tx)
+    evaluate_branch_stock_alert(
+        session,
+        restaurant_id=restaurant_id,
+        branch_id=branch.id,
+        ingredient=ingredient,
+        new_quantity=new_branch_stock,
+        now=now,
+    )
     session.flush()
     return tx, branch, ingredient
 

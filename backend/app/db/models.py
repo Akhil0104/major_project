@@ -296,6 +296,9 @@ class RestaurantMembership(Base):
         Uuid(as_uuid=True), ForeignKey("restaurants.id", ondelete="CASCADE"), primary_key=True
     )
     role: Mapped[str] = mapped_column(String(16), nullable=False)
+    branch_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("branches.id", ondelete="SET NULL"), nullable=True
+    )
     created_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(UTC),
@@ -2135,3 +2138,63 @@ class BusinessAnomaly(Base):
     )
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="open")
     explanation: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class InventoryAlert(Base):
+    __tablename__ = "inventory_alerts"
+    __table_args__ = (
+        CheckConstraint(
+            "alert_level IN ('LOW_STOCK_WARNING', 'CRITICAL_STOCK', 'OUT_OF_STOCK')",
+            name="ck_inventory_alert_level",
+        ),
+        CheckConstraint("severity IN ('warning', 'critical')", name="ck_inventory_alert_severity"),
+        CheckConstraint("status IN ('open', 'resolved')", name="ck_inventory_alert_status"),
+        CheckConstraint("current_quantity >= 0", name="ck_inventory_alert_qty_nonnegative"),
+        Index("ix_inventory_alerts_restaurant_status", "restaurant_id", "status", "triggered_at"),
+        Index(
+            "ix_inventory_alerts_lookup",
+            "restaurant_id",
+            "branch_id",
+            "ingredient_id",
+            "status",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    restaurant_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("restaurants.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    branch_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("branches.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    ingredient_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("ingredients.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    ingredient_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    unit: Mapped[str] = mapped_column(String(32), nullable=False)
+    current_quantity: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    alert_level: Mapped[str] = mapped_column(String(32), nullable=False)
+    severity: Mapped[str] = mapped_column(String(16), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="open")
+    is_read: Mapped[bool] = mapped_column(
+        nullable=False,
+        default=False,
+        server_default=text("false"),
+    )
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    triggered_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

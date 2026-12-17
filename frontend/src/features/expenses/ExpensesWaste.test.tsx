@@ -243,13 +243,10 @@ it('renders ExpensesPage KPIs, category breakdown, records expense, and voids ex
   })
 })
 
-it('renders ExpensesPage error, empty, and analyst read-only states', async () => {
-  vi.mocked(getRestaurants).mockResolvedValue([analystRestaurant])
-
+it('renders ExpensesPage error, empty, and blocks analyst role on /expenses', async () => {
   renderRoute('/expenses')
   expect(await screen.findByRole('heading', { name: 'Operational expenses' })).toBeTruthy()
   expect(await screen.findAllByText('USD 120.00')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'Record expense' })).toBeNull()
 
   vi.mocked(getExpenses).mockRejectedValueOnce(makeAxiosError(500, 'Expenses unavailable'))
   fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
@@ -258,6 +255,11 @@ it('renders ExpensesPage error, empty, and analyst read-only states', async () =
   vi.mocked(getExpenses).mockResolvedValueOnce([])
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
   expect(await screen.findByText('No expenses recorded in this period', {}, { timeout: 3000 })).toBeTruthy()
+
+  cleanup()
+  vi.mocked(getRestaurants).mockResolvedValue([analystRestaurant])
+  renderRoute('/expenses')
+  expect(await screen.findByText('You do not have permission to view this page')).toBeTruthy()
 })
 
 it('renders branch-aware WastePage with ingredient linking and waste history', async () => {

@@ -24,8 +24,14 @@ const DATASET_OPTIONS: Array<{ value: DatasetType; label: string }> = [
   { value: 'customers', label: 'Customers' },
 ]
 
-function ImportPage() {
+type ImportPageProps = {
+  embedded?: boolean
+  onImported?: () => Promise<void> | void
+}
+
+function ImportPage({ embedded = false, onImported }: ImportPageProps = {}) {
   const { restaurant, branches, selectedBranchId } = useWorkspace()
+  const canManage = restaurant.role === 'owner' || restaurant.role === 'manager'
   const activeBranches = useMemo(
     () => branches.filter((branch) => branch.is_active),
     [branches],
@@ -127,6 +133,7 @@ function ImportPage() {
         setColumnMapping({})
         setSelectedSheet('')
         setReloadToken((value) => value + 1)
+        await onImported?.()
       } catch (requestError) {
         setError(getApiErrorMessage(requestError))
       } finally {
@@ -143,6 +150,7 @@ function ImportPage() {
       setPreview(null)
       setFile(null)
       setReloadToken((value) => value + 1)
+      await onImported?.()
     } catch (requestError) {
       setError(getApiErrorMessage(requestError))
     } finally {
@@ -181,17 +189,38 @@ function ImportPage() {
 
   return (
     <section className="max-w-4xl space-y-6">
-      <PageHeader
-        actions={
+      {!embedded ? (
+        <PageHeader
+          actions={
+            <SecondaryButton onClick={() => void handleDownloadTemplate()} type="button">
+              <Download aria-hidden="true" size={15} />
+              Download Excel template
+            </SecondaryButton>
+          }
+          description="Upload .xlsx workbooks or .csv files, map columns, validate rows, and commit verified records to PostgreSQL."
+          eyebrow={`${restaurant.name} · Data import`}
+          title="Import sales data"
+        />
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-bm-text">Import sales data</h2>
+            <p className="text-xs text-bm-muted">
+              Upload .xlsx workbooks or .csv files, map columns, validate rows, and commit verified records for {restaurant.name}.
+            </p>
+          </div>
           <SecondaryButton onClick={() => void handleDownloadTemplate()} type="button">
             <Download aria-hidden="true" size={15} />
             Download Excel template
           </SecondaryButton>
-        }
-        description="Upload .xlsx workbooks or .csv files, map columns, validate rows, and commit verified records to PostgreSQL."
-        eyebrow={`${restaurant.name} · Data import`}
-        title="Import sales data"
-      />
+        </div>
+      )}
+
+      {!canManage && (
+        <div className="rounded-xl border border-bm-border bg-slate-50 px-4 py-3 text-sm text-bm-muted">
+          Your role is <span className="font-semibold text-bm-text">{restaurant.role}</span>. Only restaurant owners and managers can upload or commit dataset imports.
+        </div>
+      )}
 
       <div className="rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card">
         <div className="flex flex-wrap items-center justify-between gap-2">

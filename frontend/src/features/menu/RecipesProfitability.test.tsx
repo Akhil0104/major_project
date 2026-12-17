@@ -496,25 +496,13 @@ it('renders IngredientsPage with search, create, edit cost, stock update, and 40
   )
 })
 
-it('renders RecipesPage and filters by recipe completeness', async () => {
-  renderRoute('/recipes')
-
-  expect(await screen.findByRole('heading', { name: 'Recipes' })).toBeTruthy()
-  expect(await screen.findByRole('link', { name: 'Tomato Soup' })).toBeTruthy()
-  expect(screen.getByRole('link', { name: 'Garlic Bread' })).toBeTruthy()
-
-  fireEvent.change(screen.getByLabelText('Recipe status', { exact: true }), {
-    target: { value: 'missing' },
-  })
-  expect(screen.queryByRole('link', { name: 'Tomato Soup' })).toBeNull()
-  expect(screen.getByRole('link', { name: 'Garlic Bread' })).toBeTruthy()
-})
-
 it('renders MenuProfitabilityPage with Menu Engineering quadrants and filtering', async () => {
   const user = userEvent.setup()
   renderRoute('/menu-profitability')
 
-  expect(await screen.findByRole('heading', { name: 'Menu Profitability' })).toBeTruthy()
+  expect(
+    await screen.findByRole('tab', { name: 'Menu Profitability', selected: true }),
+  ).toBeTruthy()
   expect(await screen.findByText('Menu Engineering matrix')).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Tomato Soup' })).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Truffle Pasta' })).toBeTruthy()

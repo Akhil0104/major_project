@@ -106,7 +106,7 @@ afterEach(() => {
 })
 
 it.each([
-  ['/users', 'Users & roles', /Team directory API not yet available/],
+  ['/users', 'Users & roles', /Team directory & role assignment/],
   ['/notifications', 'Notifications', /No notification inbox configured/],
   ['/settings', 'Settings', /System readiness/],
   ['/profile', 'Profile', /Account identity/],
@@ -135,7 +135,7 @@ it('renders the restaurant directory and switches the active workspace', async (
 it('redirects the legacy root route to the dashboard route', async () => {
   renderRoute('/')
 
-  expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeTruthy()
+  expect(await screen.findByRole('heading', { name: 'Owner Executive Overview' })).toBeTruthy()
 })
 
 it('opens the requested protected page after successful authentication', async () => {

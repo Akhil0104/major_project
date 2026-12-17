@@ -1,8 +1,9 @@
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.api.dependencies import CurrentUser, DatabaseSession
 from app.core.config import Settings, get_settings
@@ -38,6 +39,7 @@ from app.services.auth_otp import (
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+logger = logging.getLogger("bizmind.auth")
 
 
 def serialize_user(user: User) -> UserResponse:
@@ -76,22 +78,32 @@ def register(
 ) -> TokenResponse:
     ensure_auth_configured(settings)
     email = str(credentials.email).strip().lower()
-    existing_user = session.scalar(select(User).where(User.email == email))
-    if existing_user is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="An account already exists.",
-        )
-
-    user = User(email=email, password_hash=hash_password(credentials.password))
-    session.add(user)
     try:
-        commit_session(session)
-    except IntegrityError:
+        existing_user = session.scalar(select(User).where(User.email == email))
+        if existing_user is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An account already exists.",
+            )
+
+        user = User(email=email, password_hash=hash_password(credentials.password))
+        session.add(user)
+        try:
+            commit_session(session)
+        except IntegrityError:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail="An account already exists."
+            ) from None
+        session.refresh(user)
+    except HTTPException:
+        raise
+    except SQLAlchemyError:
+        session.rollback()
+        logger.exception("Database error during user registration")
         raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail="An account already exists."
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Authentication service is temporarily unavailable.",
         ) from None
-    session.refresh(user)
     return build_token_response(user, settings)
 
 
@@ -103,7 +115,14 @@ def login(
 ) -> TokenResponse | TwoFactorChallengeResponse:
     ensure_auth_configured(settings)
     email = str(credentials.email).strip().lower()
-    user = session.scalar(select(User).where(User.email == email))
+    try:
+        user = session.scalar(select(User).where(User.email == email))
+    except SQLAlchemyError:
+        logger.exception("Database error during user login")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Authentication service is temporarily unavailable.",
+        ) from None
     if user is None or not verify_password(credentials.password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

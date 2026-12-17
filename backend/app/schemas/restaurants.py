@@ -38,6 +38,7 @@ class RestaurantResponse(BaseModel):
     timezone: str
     currency: str
     role: str
+    assigned_branch_id: UUID | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

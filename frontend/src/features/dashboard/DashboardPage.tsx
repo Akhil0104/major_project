@@ -55,6 +55,7 @@ import { StaggerContainer, StaggerItem } from '../../components/MotionPrimitives
 import { dashboardDateRanges } from '../shared/dateRange'
 import DashboardInsights from './components/DashboardInsights'
 import { useWorkspace } from '../workspace/useWorkspace'
+import { ROLE_META } from '../workspace/roleAccess'
 
 const RevenueComparisonChart = lazy(() =>
   import('./components/DashboardCharts').then((module) => ({
@@ -315,10 +316,65 @@ function DashboardPage() {
             Refresh
           </SecondaryButton>
         }
-        description={`${scopeLabel} · Selected period: ${current.startDate} through ${current.endDate}`}
-        eyebrow="Restaurant performance"
-        title="Welcome back"
+        description={`${ROLE_META[restaurant.role].dashboardSubtitle} (${scopeLabel} · ${current.startDate} through ${current.endDate})`}
+        eyebrow={`${ROLE_META[restaurant.role].label} · ${restaurant.name}`}
+        title={ROLE_META[restaurant.role].dashboardTitle}
       />
+
+      <section
+        aria-label="Role workspace summary"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-bm-border bg-white px-5 py-4 shadow-sm"
+      >
+        <div className="space-y-0.5">
+          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-bm-blue-700">
+            Assigned Workspace · {ROLE_META[restaurant.role].label}
+          </p>
+          <p className="text-sm text-bm-text">
+            {restaurant.name} · {scopeLabel}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {restaurant.role === 'owner' && (
+            <>
+              <Link className="rounded-lg border border-bm-border px-3 py-1.5 text-xs font-medium text-bm-text hover:bg-bm-canvas" to="/restaurants">
+                Restaurants
+              </Link>
+              <Link className="rounded-lg border border-bm-border px-3 py-1.5 text-xs font-medium text-bm-text hover:bg-bm-canvas" to="/users">
+                Users &amp; Roles
+              </Link>
+              <Link className="rounded-lg border border-bm-border px-3 py-1.5 text-xs font-medium text-bm-text hover:bg-bm-canvas" to="/settings">
+                Settings
+              </Link>
+            </>
+          )}
+          {restaurant.role === 'manager' && (
+            <>
+              <Link className="rounded-lg border border-bm-border px-3 py-1.5 text-xs font-medium text-bm-text hover:bg-bm-canvas" to="/menu">
+                Menu Management
+              </Link>
+              <Link className="rounded-lg border border-bm-border px-3 py-1.5 text-xs font-medium text-bm-text hover:bg-bm-canvas" to="/sales">
+                Sales Management
+              </Link>
+              <Link className="rounded-lg border border-bm-border px-3 py-1.5 text-xs font-medium text-bm-text hover:bg-bm-canvas" to="/inventory">
+                Inventory
+              </Link>
+            </>
+          )}
+          {restaurant.role === 'analyst' && (
+            <>
+              <Link className="rounded-lg border border-bm-border px-3 py-1.5 text-xs font-medium text-bm-text hover:bg-bm-canvas" to="/analytics">
+                Analytics
+              </Link>
+              <Link className="rounded-lg border border-bm-border px-3 py-1.5 text-xs font-medium text-bm-text hover:bg-bm-canvas" to="/menu-profitability">
+                Menu Profitability
+              </Link>
+              <Link className="rounded-lg border border-bm-border px-3 py-1.5 text-xs font-medium text-bm-text hover:bg-bm-canvas" to="/forecasts">
+                Demand Forecasting
+              </Link>
+            </>
+          )}
+        </div>
+      </section>
 
       <section aria-labelledby="dashboard-kpis-heading" className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-2">
@@ -440,7 +496,7 @@ function DashboardPage() {
                   Import sales data
                 </Link>
               }
-              description="Get started with your restaurant data by importing historical sales, creating menu items and recipes, or recording live orders."
+              description="Get started with your restaurant data by importing historical sales, creating menu items and categories, or recording live orders."
               icon={BarChart3}
               secondaryAction={
                 <Link

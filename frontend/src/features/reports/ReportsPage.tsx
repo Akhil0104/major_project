@@ -55,7 +55,7 @@ const REPORT_TYPE_OPTIONS: Array<{ value: SalesReportType; label: string; descri
   },
 ]
 
-function ReportsPage() {
+function ReportsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { restaurant, branches, selectedBranchId, dateRangePreset } = useWorkspace()
 
   const [reportType, setReportType] = useState<SalesReportType>('daily_summary')
@@ -185,9 +185,33 @@ function ReportsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        actions={
-          <>
+      {!embedded ? (
+        <PageHeader
+          actions={
+            <>
+              <SecondaryButton disabled={loading} onClick={() => void loadReportData()}>
+                <RefreshCw aria-hidden="true" className={loading ? 'animate-spin' : ''} size={15} />
+                {loading ? 'Refreshing...' : 'Refresh'}
+              </SecondaryButton>
+              <PrimaryButton disabled={exporting || loading} onClick={() => void handleExport()}>
+                <Download aria-hidden="true" size={16} />
+                {exporting ? 'Exporting CSV...' : 'Export CSV'}
+              </PrimaryButton>
+            </>
+          }
+          description={`Generate date-filtered and branch-scoped reports from verified restaurant records (${startDate} through ${endDate}).`}
+          eyebrow={`${restaurant.name} · Business intelligence`}
+          title="Sales reports"
+        />
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-bm-text">Sales reports</h2>
+            <p className="text-xs text-bm-muted">
+              Date-filtered and branch-scoped reports from verified restaurant records ({startDate} through {endDate}).
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
             <SecondaryButton disabled={loading} onClick={() => void loadReportData()}>
               <RefreshCw aria-hidden="true" className={loading ? 'animate-spin' : ''} size={15} />
               {loading ? 'Refreshing...' : 'Refresh'}
@@ -196,12 +220,9 @@ function ReportsPage() {
               <Download aria-hidden="true" size={16} />
               {exporting ? 'Exporting CSV...' : 'Export CSV'}
             </PrimaryButton>
-          </>
-        }
-        description={`Generate date-filtered and branch-scoped reports from verified restaurant records (${startDate} through ${endDate}).`}
-        eyebrow={`${restaurant.name} · Business intelligence`}
-        title="Sales reports"
-      />
+          </div>
+        </div>
+      )}
 
       {toast && (
         <ToastNotification message={toast} onDismiss={() => setToast(null)} tone="success" />

@@ -3,6 +3,7 @@ from uuid import UUID
 
 import jwt
 from pwdlib import PasswordHash
+from pwdlib.exceptions import UnknownHashError
 
 from app.core.config import Settings
 from app.db.models import User
@@ -15,7 +16,12 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(password: str, stored_hash: str) -> bool:
-    return password_hash.verify(password, stored_hash)
+    if not stored_hash:
+        return False
+    try:
+        return password_hash.verify(password, stored_hash)
+    except (UnknownHashError, ValueError, TypeError):
+        return False
 
 
 def create_access_token(user: User, settings: Settings) -> tuple[str, int]:
@@ -27,7 +33,7 @@ def create_access_token(user: User, settings: Settings) -> tuple[str, int]:
     token = jwt.encode(
         {
             "sub": str(user.id),
-            "tv": getattr(user, "token_version", 1),
+            "tv": getattr(user, "token_version", 1) or 1,
             "exp": expires_at,
         },
         settings.jwt_secret.get_secret_value(),

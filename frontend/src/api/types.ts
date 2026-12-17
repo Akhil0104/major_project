@@ -29,8 +29,32 @@ export type Restaurant = {
   timezone: string
   currency: string
   role: 'owner' | 'manager' | 'analyst'
+  assigned_branch_id?: string | null
   created_at?: string | null
   updated_at?: string | null
+}
+
+export type TeamMembership = {
+  user_id: string
+  email: string
+  full_name?: string | null
+  phone?: string | null
+  role: 'owner' | 'manager' | 'analyst'
+  branch_id?: string | null
+  branch_name?: string | null
+  created_at?: string | null
+  updated_at?: string | null
+}
+
+export type MembershipCreateInput = {
+  email: string
+  role: 'owner' | 'manager' | 'analyst'
+  branch_id?: string | null
+}
+
+export type MembershipUpdateInput = {
+  role?: 'owner' | 'manager' | 'analyst'
+  branch_id?: string | null
 }
 
 export type RestaurantCreateInput = {

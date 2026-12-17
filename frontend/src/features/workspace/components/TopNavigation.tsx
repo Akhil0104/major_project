@@ -9,9 +9,10 @@ import {
   UserRound,
   type LucideIcon,
 } from 'lucide-react'
-import { useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import type { Branch, Restaurant } from '../../../api/types'
-import { Breadcrumbs, DateRangeSelector, type DateRangePreset } from '../../../components/ui'
+import { Breadcrumbs, DateRangeSelector, StatusBadge, type DateRangePreset } from '../../../components/ui'
+import { ROLE_META, type AppRole } from '../roleAccess'
 
 type TopNavigationProps = {
   restaurants: Restaurant[]
@@ -25,6 +26,7 @@ type TopNavigationProps = {
   dateRangePreset: DateRangePreset
   onDateRangeChange: (preset: DateRangePreset) => void
   userEmail?: string
+  unreadAlertCount?: number
   onSignOut: () => void
   onMenuClick: () => void
 }
@@ -34,13 +36,11 @@ const routeLabels: Record<string, string> = {
   '/dashboard': 'Dashboard',
   '/restaurants': 'Restaurants',
   '/branches': 'Branches',
-  '/menu-categories': 'Menu Categories',
   '/menu': 'Menu Management',
-  '/recipes': 'Recipes',
   '/ingredients': 'Ingredients',
   '/orders': 'Orders',
-  '/sales': 'Sales',
-  '/data': 'Sales Import',
+  '/sales': 'Sales Management',
+  '/data': 'Sales Management',
   '/inventory': 'Inventory',
   '/suppliers': 'Suppliers',
   '/purchases': 'Purchases',
@@ -106,6 +106,7 @@ export default function TopNavigation({
   dateRangePreset,
   onDateRangeChange,
   userEmail,
+  unreadAlertCount = 0,
   onSignOut,
   onMenuClick,
 }: TopNavigationProps) {
@@ -120,9 +121,15 @@ export default function TopNavigation({
           ? 'Menu Item Details'
           : 'Workspace')
 
+  const activeRestaurant = restaurants.find((item) => item.id === selectedRestaurantId) ?? null
+  const activeRole: AppRole | null = activeRestaurant?.role ?? null
   const activeBranches = branches.filter((branch) => branch.is_active)
   const branchSelectorDisabled =
-    !selectedRestaurantId || branchesLoading || Boolean(branchesError) || activeBranches.length === 0
+    !selectedRestaurantId ||
+    branchesLoading ||
+    Boolean(branchesError) ||
+    activeBranches.length === 0 ||
+    Boolean(activeRestaurant?.assigned_branch_id)
   const branchValue = branchSelectorDisabled
     ? ''
     : activeBranches.length === 1
@@ -144,9 +151,14 @@ export default function TopNavigation({
           <div className="min-w-0">
             <Breadcrumbs items={[{ label: 'Workspace', to: '/dashboard' }, { label: pageTitle }]} />
             <h1 className="sr-only">{pageTitle}</h1>
-            <p className="mt-0.5 hidden text-[11px] text-bm-muted sm:block">
-              Restaurant intelligence workspace
-            </p>
+            <div className="mt-0.5 hidden items-center gap-2 sm:flex">
+              <p className="text-[11px] text-bm-muted">Restaurant intelligence workspace</p>
+              {activeRole && (
+                <StatusBadge tone={ROLE_META[activeRole].badgeTone}>
+                  {ROLE_META[activeRole].label}
+                </StatusBadge>
+              )}
+            </div>
           </div>
         </div>
 
@@ -163,7 +175,9 @@ export default function TopNavigation({
               ) : (
                 restaurants.map((restaurant) => (
                   <option key={restaurant.id} value={restaurant.id}>
-                    {restaurant.name}
+                    {restaurants.length > 1
+                      ? `${restaurant.name} (${ROLE_META[restaurant.role].label})`
+                      : restaurant.name}
                   </option>
                 ))
               )}
@@ -213,15 +227,35 @@ export default function TopNavigation({
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
-            <button
-              aria-label="Notifications (coming soon)"
-              className="relative inline-flex size-9 items-center justify-center rounded-lg text-bm-muted transition hover:bg-bm-canvas hover:text-bm-navy-900 disabled:cursor-not-allowed"
-              disabled
-              title="Notifications are not available yet"
-              type="button"
-            >
-              <Bell aria-hidden="true" size={19} strokeWidth={1.8} />
-            </button>
+            {activeRole && activeRole !== 'analyst' ? (
+              <Link
+                aria-label={
+                  unreadAlertCount > 0
+                    ? `Notifications (${unreadAlertCount} unread alerts)`
+                    : 'Notifications'
+                }
+                className="relative inline-flex size-9 items-center justify-center rounded-lg text-bm-muted transition hover:bg-bm-canvas hover:text-bm-navy-900"
+                title="Low-stock & operational notifications"
+                to="/notifications"
+              >
+                <Bell aria-hidden="true" size={19} strokeWidth={1.8} />
+                {unreadAlertCount > 0 && (
+                  <span className="absolute -right-0.5 -top-0.5 inline-flex min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold leading-4 text-white">
+                    {unreadAlertCount > 99 ? '99+' : unreadAlertCount}
+                  </span>
+                )}
+              </Link>
+            ) : (
+              <button
+                aria-label="Notifications (operational alerts restricted)"
+                className="relative inline-flex size-9 items-center justify-center rounded-lg text-bm-muted opacity-50 disabled:cursor-not-allowed"
+                disabled
+                title="Operational stock alerts are available to Owners and Managers"
+                type="button"
+              >
+                <Bell aria-hidden="true" size={19} strokeWidth={1.8} />
+              </button>
+            )}
 
             <details className="group relative">
               <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-lg px-2 transition hover:bg-bm-canvas focus-visible:outline-bm-blue-600 [&::-webkit-details-marker]:hidden">

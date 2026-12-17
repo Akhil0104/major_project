@@ -10,20 +10,14 @@ import Workspace from './features/workspace/Workspace'
 const AnalyticsPage = lazy(() => import('./features/analytics/AnalyticsPage'))
 const CopilotPage = lazy(() => import('./features/copilot/CopilotPage'))
 const DashboardPage = lazy(() => import('./features/dashboard/DashboardPage'))
-const DemandForecastPage = lazy(() => import('./features/demand/DemandForecastPage'))
 const ExpensesPage = lazy(() => import('./features/expenses/ExpensesPage'))
-const ImportPage = lazy(() => import('./features/sales/ImportPage'))
 const IntelligenceRadarPage = lazy(() => import('./features/intelligence/IntelligenceRadarPage'))
 const RecommendationsPage = lazy(() => import('./features/intelligence/RecommendationsPage'))
-const ReportsPage = lazy(() => import('./features/reports/ReportsPage'))
 const SalesPage = lazy(() => import('./features/sales/SalesPage'))
 const MenuPage = lazy(() => import('./features/menu/MenuPage'))
-const MenuCategoriesPage = lazy(() => import('./features/menu/MenuCategoriesPage'))
 const MenuItemDetailPage = lazy(() => import('./features/menu/MenuItemDetailPage'))
-const RecipesPage = lazy(() => import('./features/menu/RecipesPage'))
 const IngredientsPage = lazy(() => import('./features/menu/IngredientsPage'))
 const InventoryPage = lazy(() => import('./features/inventory/InventoryPage'))
-const MenuProfitabilityPage = lazy(() => import('./features/menu/MenuProfitabilityPage'))
 const OrdersPage = lazy(() => import('./features/orders/OrdersPage'))
 const OrderDetailPage = lazy(() => import('./features/orders/OrderDetailPage'))
 const PurchasesPage = lazy(() => import('./features/procurement/PurchasesPage'))
@@ -66,28 +60,27 @@ export function ApplicationRoutes() {
           <Route path="branches" element={<BranchesPage />} />
           <Route path="branches/:branchId" element={<BranchDetailPage />} />
           <Route path="menu" element={<MenuPage />} />
-          <Route path="menu-categories" element={<MenuCategoriesPage />} />
+          <Route path="menu-categories" element={<Navigate to="/menu" replace />} />
           <Route path="menu-items/:menuItemId" element={<MenuItemDetailPage />} />
-          <Route path="recipes" element={<RecipesPage />} />
           <Route path="ingredients" element={<IngredientsPage />} />
           <Route path="orders" element={<OrdersPage />} />
           <Route path="orders/:orderId" element={<OrderDetailPage />} />
           <Route path="sales" element={<SalesPage />} />
-          <Route path="data" element={<ImportPage />} />
+          <Route path="data" element={<SalesPage initialTab="import" />} />
           <Route path="inventory" element={<InventoryPage />} />
           <Route path="suppliers" element={<SuppliersPage />} />
           <Route path="purchases" element={<PurchasesPage />} />
           <Route path="waste" element={<WastePage />} />
           <Route path="expenses" element={<ExpensesPage />} />
           <Route path="analytics" element={<AnalyticsPage />} />
-          <Route path="menu-profitability" element={<MenuProfitabilityPage />} />
-          <Route path="forecasts" element={<DemandForecastPage />} />
+          <Route path="menu-profitability" element={<AnalyticsPage initialTab="profitability" />} />
+          <Route path="forecasts" element={<AnalyticsPage initialTab="forecasting" />} />
           <Route path="demand" element={<Navigate to="/forecasts" replace />} />
-          <Route path="ingredient-planner" element={<MenuPage />} />
+          <Route path="ingredient-planner" element={<AnalyticsPage initialTab="ingredients" />} />
           <Route path="ai-insights" element={<IntelligenceRadarPage />} />
           <Route path="copilot" element={<CopilotPage />} />
           <Route path="recommendations" element={<RecommendationsPage />} />
-          <Route path="reports" element={<ReportsPage />} />
+          <Route path="reports" element={<AnalyticsPage initialTab="reports" />} />
           <Route path="users" element={<UsersPage />} />
           <Route path="notifications" element={<NotificationsPage />} />
           <Route path="settings" element={<SettingsPage />} />

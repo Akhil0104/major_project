@@ -34,6 +34,13 @@ import { StaggerContainer, StaggerItem } from '../../components/MotionPrimitives
 import { TableSkeleton } from '../../components/Skeletons'
 import { dashboardDateRanges } from '../shared/dateRange'
 import { useWorkspace } from '../workspace/useWorkspace'
+import ImportPage from './ImportPage'
+
+type SalesTab = 'overview' | 'transactions' | 'import'
+
+type SalesPageProps = {
+  initialTab?: SalesTab
+}
 
 const PAGE_SIZE = 10
 
@@ -41,9 +48,12 @@ function todayIso() {
   return new Date().toISOString().slice(0, 10)
 }
 
-function SalesPage() {
+function SalesPage({ initialTab = 'transactions' }: SalesPageProps = {}) {
   const { restaurant, branches, selectedBranchId } = useWorkspace()
   const canManage = restaurant.role === 'owner' || restaurant.role === 'manager'
+  const [activeTab, setActiveTab] = useState<SalesTab>(
+    initialTab === 'import' && !canManage ? 'overview' : initialTab,
+  )
 
   const [preset, setPreset] = useState<DateRangePreset>('30d')
   const { current } = useMemo(() => dashboardDateRanges(preset), [preset])
@@ -128,8 +138,8 @@ function SalesPage() {
           activeBranchParam,
         ),
       ])
-      setSalesLines(records)
-      setSummary(summaryData)
+      setSalesLines(Array.isArray(records) ? records : [])
+      setSummary(summaryData ?? null)
       setError(null)
     } catch (requestError) {
       setError(getApiErrorMessage(requestError))
@@ -156,8 +166,8 @@ function SalesPage() {
     ])
       .then(([records, summaryData]) => {
         if (active) {
-          setSalesLines(records)
-          setSummary(summaryData)
+          setSalesLines(Array.isArray(records) ? records : [])
+          setSummary(summaryData ?? null)
           setError(null)
         }
       })
@@ -313,6 +323,43 @@ function SalesPage() {
     return filteredLines.slice(start, start + PAGE_SIZE)
   }, [filteredLines, currentPage])
 
+  const averageLineValue = useMemo(() => {
+    if (!summary || summary.sales_line_count <= 0) return '0.00'
+    const rev = Number(summary.revenue)
+    if (!Number.isFinite(rev)) return '0.00'
+    return (rev / summary.sales_line_count).toFixed(2)
+  }, [summary])
+
+  const dailyTotals = useMemo(() => {
+    const map = new Map<string, { date: string; revenue: number; units: number; count: number }>()
+    for (const line of salesLines) {
+      const curr = map.get(line.business_date) ?? {
+        date: line.business_date,
+        revenue: 0,
+        units: 0,
+        count: 0,
+      }
+      curr.revenue += Number(line.total_amount) || 0
+      curr.units += Number(line.quantity) || 0
+      curr.count += 1
+      map.set(line.business_date, curr)
+    }
+    return Array.from(map.values()).sort((a, b) => b.date.localeCompare(a.date))
+  }, [salesLines])
+
+  const monthlyTotals = useMemo(() => {
+    const map = new Map<string, { month: string; revenue: number; units: number; count: number }>()
+    for (const line of salesLines) {
+      const month = line.business_date.slice(0, 7)
+      const curr = map.get(month) ?? { month, revenue: 0, units: 0, count: 0 }
+      curr.revenue += Number(line.total_amount) || 0
+      curr.units += Number(line.quantity) || 0
+      curr.count += 1
+      map.set(month, curr)
+    }
+    return Array.from(map.values()).sort((a, b) => b.month.localeCompare(a.month))
+  }, [salesLines])
+
   const columns: Array<DataTableColumn<SaleRecord>> = [
     {
       key: 'business_date',
@@ -407,12 +454,6 @@ function SalesPage() {
       <PageHeader
         actions={
           <>
-            <Link
-              className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-bm-border bg-white px-4 py-2 text-sm font-semibold text-bm-text shadow-sm transition hover:bg-bm-canvas"
-              to="/data"
-            >
-              CSV Sales Import
-            </Link>
             <DateRangeSelector
               onChange={(nextPreset) => {
                 setPreset(nextPreset)
@@ -426,10 +467,58 @@ function SalesPage() {
             </SecondaryButton>
           </>
         }
-        description={`Branch-aware sales lines and revenue totals (${current.startDate} through ${current.endDate}). Completed branch orders also post sales lines automatically.`}
-        eyebrow={`${restaurant.name} · Sales ledger`}
-        title="Sales"
+        description={`Unified sales overview, transactions, and CSV/Excel import (${current.startDate} through ${current.endDate}).`}
+        eyebrow={`${restaurant.name} · Sales`}
+        title="Sales Management"
       />
+
+      <div
+        aria-label="Sales management sections"
+        className="flex flex-wrap gap-2 border-b border-bm-border pb-3"
+        role="tablist"
+      >
+        <button
+          aria-selected={activeTab === 'overview'}
+          className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
+            activeTab === 'overview'
+              ? 'bg-bm-navy-900 text-white shadow-sm'
+              : 'bg-white text-bm-muted border border-bm-border hover:text-bm-text'
+          }`}
+          onClick={() => setActiveTab('overview')}
+          role="tab"
+          type="button"
+        >
+          Sales Overview
+        </button>
+        <button
+          aria-selected={activeTab === 'transactions'}
+          className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
+            activeTab === 'transactions'
+              ? 'bg-bm-navy-900 text-white shadow-sm'
+              : 'bg-white text-bm-muted border border-bm-border hover:text-bm-text'
+          }`}
+          onClick={() => setActiveTab('transactions')}
+          role="tab"
+          type="button"
+        >
+          Sales Transactions
+        </button>
+        {canManage && (
+          <button
+            aria-selected={activeTab === 'import'}
+            className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
+              activeTab === 'import'
+                ? 'bg-bm-navy-900 text-white shadow-sm'
+                : 'bg-white text-bm-muted border border-bm-border hover:text-bm-text'
+            }`}
+            onClick={() => setActiveTab('import')}
+            role="tab"
+            type="button"
+          >
+            Import Sales Data
+          </button>
+        )}
+      </div>
 
       {toast && (
         <ToastNotification message={toast} onDismiss={() => setToast(null)} tone="success" />
@@ -441,41 +530,97 @@ function SalesPage() {
         </div>
       )}
 
-      {summary && (
-        <StaggerContainer className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StaggerItem>
-            <StatCard
-              detail="Net recorded sales total"
-              icon={<CircleDollarSign aria-hidden="true" size={18} />}
-              label="Total revenue"
-              tone="success"
-              value={formatMoney(summary.currency, summary.revenue)}
-            />
-          </StaggerItem>
-          <StaggerItem>
-            <StatCard
-              detail="Total item units across sales lines"
-              icon={<TrendingUp aria-hidden="true" size={18} />}
-              label="Units sold"
-              value={formatDecimal(summary.units_sold)}
-            />
-          </StaggerItem>
-          <StaggerItem>
-            <StatCard
-              detail="Individual line records in period"
-              label="Sales lines"
-              value={summary.sales_line_count}
-            />
-          </StaggerItem>
-          <StaggerItem>
-            <StatCard
-              detail="Most recent business date with sales"
-              label="Latest sales date"
-              value={summary.latest_business_date ?? 'No sales'}
-            />
-          </StaggerItem>
-        </StaggerContainer>
-      )}
+      {activeTab === 'import' && canManage ? (
+        <ImportPage embedded onImported={refreshData} />
+      ) : (
+        <>
+          {summary && (
+            <StaggerContainer className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <StaggerItem>
+                <StatCard
+                  detail="Net recorded sales total"
+                  icon={<CircleDollarSign aria-hidden="true" size={18} />}
+                  label="Total revenue"
+                  tone="success"
+                  value={formatMoney(summary.currency, summary.revenue)}
+                />
+              </StaggerItem>
+              <StaggerItem>
+                <StatCard
+                  detail="Total item units across sales lines"
+                  icon={<TrendingUp aria-hidden="true" size={18} />}
+                  label="Units sold"
+                  value={formatDecimal(summary.units_sold)}
+                />
+              </StaggerItem>
+              <StaggerItem>
+                <StatCard
+                  detail="Individual line records in period"
+                  label="Sales lines"
+                  value={summary.sales_line_count}
+                />
+              </StaggerItem>
+              <StaggerItem>
+                <StatCard
+                  detail={`Latest sales date: ${summary.latest_business_date ?? 'No sales'}`}
+                  label="Avg line value"
+                  value={formatMoney(summary.currency, averageLineValue)}
+                />
+              </StaggerItem>
+            </StaggerContainer>
+          )}
+
+          {activeTab === 'overview' && (
+            <div className="grid gap-6 lg:grid-cols-2">
+              <section className="rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card">
+                <h2 className="text-base font-semibold text-bm-text">Daily sales breakdown</h2>
+                <p className="mt-1 text-xs text-bm-muted">
+                  Real recorded daily totals for {restaurant.name}.
+                </p>
+                {dailyTotals.length === 0 ? (
+                  <p className="mt-4 text-sm text-bm-muted">No daily sales recorded in this period.</p>
+                ) : (
+                  <ul className="mt-4 divide-y divide-slate-100 text-sm">
+                    {dailyTotals.slice(0, 14).map((row) => (
+                      <li className="flex items-center justify-between py-2.5" key={row.date}>
+                        <span className="font-medium text-bm-text">{row.date}</span>
+                        <span className="text-xs text-bm-muted">
+                          {row.count} lines · {formatDecimal(String(row.units))} units
+                        </span>
+                        <span className="font-semibold text-bm-text">
+                          {formatMoney(restaurant.currency, row.revenue.toFixed(2))}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              <section className="rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card">
+                <h2 className="text-base font-semibold text-bm-text">Monthly sales trends</h2>
+                <p className="mt-1 text-xs text-bm-muted">
+                  Aggregated monthly revenue from PostgreSQL sales lines.
+                </p>
+                {monthlyTotals.length === 0 ? (
+                  <p className="mt-4 text-sm text-bm-muted">No monthly sales recorded in this period.</p>
+                ) : (
+                  <ul className="mt-4 divide-y divide-slate-100 text-sm">
+                    {monthlyTotals.map((row) => (
+                      <li className="flex items-center justify-between py-2.5" key={row.month}>
+                        <span className="font-medium text-bm-text">{row.month}</span>
+                        <span className="text-xs text-bm-muted">
+                          {row.count} lines · {formatDecimal(String(row.units))} units
+                        </span>
+                        <span className="font-semibold text-bm-text">
+                          {formatMoney(restaurant.currency, row.revenue.toFixed(2))}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </div>
+          )}
 
       {canManage && (
         <section className="rounded-2xl border border-bm-border bg-white p-5 shadow-bm-card sm:p-6">
@@ -723,6 +868,8 @@ function SalesPage() {
           </div>
         </form>
       </Modal>
+        </>
+      )}
     </div>
   )
 }

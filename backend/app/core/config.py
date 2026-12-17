@@ -2,7 +2,7 @@ import json
 from functools import lru_cache
 from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
@@ -18,12 +18,32 @@ class Settings(BaseSettings):
     llm_base_url: str | None = None
     llm_api_key: SecretStr | None = None
     llm_model: str | None = None
-    smtp_host: str | None = None
-    smtp_port: int = Field(default=587, ge=1, le=65535)
-    smtp_username: str | None = None
-    smtp_password: SecretStr | None = None
-    smtp_from: str | None = None
-    smtp_use_tls: bool = True
+    smtp_host: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("BIZMIND_SMTP_HOST", "MAIL_SERVER"),
+    )
+    smtp_port: int = Field(
+        default=587,
+        ge=1,
+        le=65535,
+        validation_alias=AliasChoices("BIZMIND_SMTP_PORT", "MAIL_PORT"),
+    )
+    smtp_username: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("BIZMIND_SMTP_USERNAME", "MAIL_USERNAME"),
+    )
+    smtp_password: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("BIZMIND_SMTP_PASSWORD", "MAIL_PASSWORD"),
+    )
+    smtp_from: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("BIZMIND_SMTP_FROM", "MAIL_FROM"),
+    )
+    smtp_use_tls: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("BIZMIND_SMTP_USE_TLS", "MAIL_STARTTLS"),
+    )
     otp_expiry_minutes: int = Field(default=5, ge=1, le=30)
     otp_max_attempts: int = Field(default=5, ge=1, le=20)
     otp_resend_cooldown_seconds: int = Field(default=60, ge=0, le=600)
@@ -34,6 +54,7 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        populate_by_name=True,
     )
 
     @field_validator("cors_origins", mode="before")
