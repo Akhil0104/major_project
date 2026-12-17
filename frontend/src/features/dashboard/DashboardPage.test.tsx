@@ -59,6 +59,10 @@ vi.mock('./components/DashboardCharts', () => ({
   ),
 }))
 
+vi.mock('./components/BiDashboardSection', () => ({
+  default: () => <div data-testid="bi-dashboard-section" />,
+}))
+
 vi.mock('../workspace/useWorkspace', () => ({
   useWorkspace: () => ({
     restaurant: {

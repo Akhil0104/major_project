@@ -17,6 +17,7 @@ from app.services.forecast import get_latest_forecast
 from app.services.intelligence import build_intelligence_radar, build_recommendations
 from app.services.inventory import get_branch_inventory
 from app.services.menu import calculate_menu_profitability
+from app.services.ml_pipeline import list_anomalies, list_model_versions, list_predictions
 from app.services.procurement_analytics import get_procurement_analytics
 
 logger = logging.getLogger(__name__)
@@ -281,6 +282,11 @@ def _collect_verified_evidence(
     procurement = get_procurement_analytics(
         session, restaurant_id, branch_id=branch_id, start_date=start_date, end_date=end_date
     )
+    active_ml_models = [
+        m for m in list_model_versions(session, restaurant_id) if m.model_status == "active"
+    ]
+    ml_predictions = list_predictions(session, restaurant_id, limit=14)
+    open_anomalies = [a for a in list_anomalies(session, restaurant_id) if a.status == "open"]
 
     return {
         "record_type": "sales_lines",
@@ -367,6 +373,37 @@ def _collect_verified_evidence(
                 for s in procurement.by_supplier[:3]
             ],
         },
+        "ml_models": [
+            {
+                "model_type": m.model_type,
+                "algorithm": m.algorithm,
+                "version": m.version,
+                "metrics": m.evaluation_metrics_json,
+            }
+            for m in active_ml_models[:5]
+        ],
+        "ml_predictions": [
+            {
+                "entity_type": p.entity_type,
+                "entity_id": p.entity_id,
+                "target_date": p.target_date.isoformat(),
+                "predicted_value": _format_decimal(p.predicted_value),
+                "lower_bound": _format_decimal(p.lower_bound) if p.lower_bound else None,
+                "upper_bound": _format_decimal(p.upper_bound) if p.upper_bound else None,
+            }
+            for p in ml_predictions[:7]
+        ],
+        "business_anomalies": [
+            {
+                "anomaly_type": a.anomaly_type,
+                "metric_name": a.metric_name,
+                "severity": a.severity,
+                "observed_value": _format_decimal(a.observed_value),
+                "expected_value": _format_decimal(a.expected_value),
+                "explanation": a.explanation,
+            }
+            for a in open_anomalies[:5]
+        ],
         "domains": [
             "sales",
             "orders",
@@ -377,6 +414,8 @@ def _collect_verified_evidence(
             "forecast",
             "procurement",
             "intelligence",
+            "ml",
+            "anomalies",
         ],
     }
 

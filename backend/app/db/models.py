@@ -6,14 +6,18 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    Integer,
+    LargeBinary,
     Numeric,
     String,
+    Text,
     UniqueConstraint,
     Uuid,
     text,
@@ -1583,3 +1587,545 @@ class AuditRecord(Base):
     )
     restaurant: Mapped[Restaurant | None] = relationship(back_populates="audit_records")
     actor: Mapped[User | None] = relationship(back_populates="audit_records")
+
+
+class DataSource(Base):
+    __tablename__ = "data_sources"
+    __table_args__ = (
+        UniqueConstraint("restaurant_id", "id", name="uq_data_sources_restaurant_id_id"),
+        CheckConstraint("length(trim(source_name)) > 0", name="ck_data_source_name_not_blank"),
+        CheckConstraint(
+            "source_type IN ('excel_upload', 'csv_upload', 'postgres_existing', "
+            "'manual_entry', 'external_pos_api', 'public_dataset', 'synthetic_demo')",
+            name="ck_data_source_type",
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "branch_id"],
+            ["branches.restaurant_id", "branches.id"],
+            ondelete="RESTRICT",
+            name="fk_data_source_branch_restaurant",
+        ),
+        Index(
+            "uq_data_sources_restaurant_name_ci",
+            "restaurant_id",
+            text("lower(source_name)"),
+            unique=True,
+        ),
+        Index("ix_data_sources_restaurant_branch", "restaurant_id", "branch_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    restaurant_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("restaurants.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    branch_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    source_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    source_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    configuration_metadata: Mapped[dict[str, object]] = mapped_column(
+        JSON, nullable=False, default=dict
+    )
+    created_by: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+    is_synthetic: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+    imports: Mapped[list[DatasetImport]] = relationship(back_populates="data_source")
+
+
+class DatasetImport(Base):
+    __tablename__ = "dataset_imports"
+    __table_args__ = (
+        UniqueConstraint("restaurant_id", "id", name="uq_dataset_imports_restaurant_id_id"),
+        CheckConstraint(
+            "length(trim(filename)) > 0", name="ck_dataset_import_filename_not_blank"
+        ),
+        CheckConstraint("file_size > 0", name="ck_dataset_import_file_size_positive"),
+        CheckConstraint(
+            "file_type IN ('csv', 'xlsx', 'postgres', 'manual', 'api', 'synthetic')",
+            name="ck_dataset_import_file_type",
+        ),
+        CheckConstraint(
+            "dataset_type IN ('sales', 'orders', 'menu_items', 'inventory', "
+            "'ingredients', 'procurement', 'expenses', 'customer_activity')",
+            name="ck_dataset_import_dataset_type",
+        ),
+        CheckConstraint(
+            "status IN ('uploaded', 'previewed', 'validated', 'confirmed', "
+            "'completed', 'failed', 'cancelled')",
+            name="ck_dataset_import_status",
+        ),
+        CheckConstraint(
+            "total_rows >= 0 AND accepted_rows >= 0 AND rejected_rows >= 0",
+            name="ck_dataset_import_counts_nonnegative",
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "branch_id"],
+            ["branches.restaurant_id", "branches.id"],
+            ondelete="RESTRICT",
+            name="fk_dataset_import_branch_restaurant",
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "data_source_id"],
+            ["data_sources.restaurant_id", "data_sources.id"],
+            ondelete="RESTRICT",
+            name="fk_dataset_import_source_restaurant",
+        ),
+        Index(
+            "uq_dataset_import_confirmed_hash",
+            "restaurant_id",
+            "dataset_type",
+            "file_hash",
+            unique=True,
+            postgresql_where=text("status IN ('confirmed', 'completed')"),
+            sqlite_where=text("status IN ('confirmed', 'completed')"),
+        ),
+        Index("ix_dataset_imports_restaurant_status", "restaurant_id", "status"),
+        Index("ix_dataset_imports_source", "data_source_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    restaurant_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("restaurants.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    branch_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    data_source_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    created_by: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    dataset_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    file_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    file_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    selected_sheet: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    column_mapping: Mapped[dict[str, str]] = mapped_column(JSON, nullable=False, default=dict)
+    staged_payload: Mapped[dict[str, object] | None] = mapped_column(JSON, nullable=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="uploaded")
+    is_synthetic: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    total_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    accepted_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    rejected_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    date_range_start: Mapped[date | None] = mapped_column(Date, nullable=True)
+    date_range_end: Mapped[date | None] = mapped_column(Date, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    data_source: Mapped[DataSource] = relationship(back_populates="imports")
+    errors: Mapped[list[DatasetImportError]] = relationship(
+        back_populates="dataset_import", cascade="all, delete-orphan"
+    )
+
+
+class DatasetImportError(Base):
+    __tablename__ = "dataset_import_errors"
+    __table_args__ = (
+        CheckConstraint("row_number >= 1", name="ck_dataset_import_error_row_positive"),
+        Index("ix_dataset_import_errors_import_row", "import_id", "row_number"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    import_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("dataset_imports.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    row_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    column_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    error_code: Mapped[str] = mapped_column(String(64), nullable=False)
+    error_message: Mapped[str] = mapped_column(String(500), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+    dataset_import: Mapped[DatasetImport] = relationship(back_populates="errors")
+
+
+class TrainingSalesDaily(Base):
+    __tablename__ = "training_sales_daily"
+    __table_args__ = (
+        CheckConstraint("quantity_sold > 0", name="ck_training_sales_qty_positive"),
+        CheckConstraint("order_count >= 0", name="ck_training_sales_order_count_nonnegative"),
+        CheckConstraint("gross_revenue >= 0", name="ck_training_sales_gross_nonnegative"),
+        CheckConstraint("discount_amount >= 0", name="ck_training_sales_discount_nonnegative"),
+        CheckConstraint("net_revenue >= 0", name="ck_training_sales_net_nonnegative"),
+        CheckConstraint("unit_price >= 0", name="ck_training_sales_unit_price_nonnegative"),
+        CheckConstraint(
+            "length(trim(item_name)) > 0", name="ck_training_sales_item_not_blank"
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "branch_id"],
+            ["branches.restaurant_id", "branches.id"],
+            ondelete="RESTRICT",
+            name="fk_training_sales_branch_restaurant",
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "data_source_id"],
+            ["data_sources.restaurant_id", "data_sources.id"],
+            ondelete="RESTRICT",
+            name="fk_training_sales_source_restaurant",
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "import_id"],
+            ["dataset_imports.restaurant_id", "dataset_imports.id"],
+            ondelete="CASCADE",
+            name="fk_training_sales_import_restaurant",
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "menu_item_id"],
+            ["menu_items.restaurant_id", "menu_items.id"],
+            ondelete="RESTRICT",
+            name="fk_training_sales_menu_item_restaurant",
+        ),
+        Index(
+            "uq_training_sales_record_hash",
+            "restaurant_id",
+            "source_record_hash",
+            unique=True,
+        ),
+        Index("ix_training_sales_restaurant_date", "restaurant_id", "business_date"),
+        Index("ix_training_sales_branch_date", "branch_id", "business_date"),
+        Index("ix_training_sales_import", "import_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    restaurant_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("restaurants.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    branch_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    data_source_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    import_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    business_date: Mapped[date] = mapped_column(Date, nullable=False)
+    menu_item_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    item_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    category: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    quantity_sold: Mapped[Decimal] = mapped_column(Numeric(14, 4), nullable=False)
+    order_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    gross_revenue: Mapped[Decimal] = mapped_column(Numeric(14, 4), nullable=False)
+    discount_amount: Mapped[Decimal] = mapped_column(
+        Numeric(14, 4), nullable=False, default=Decimal("0")
+    )
+    net_revenue: Mapped[Decimal] = mapped_column(Numeric(14, 4), nullable=False)
+    unit_price: Mapped[Decimal] = mapped_column(Numeric(14, 4), nullable=False)
+    source_record_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    is_synthetic: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+
+
+class TrainingInventoryDaily(Base):
+    __tablename__ = "training_inventory_daily"
+    __table_args__ = (
+        CheckConstraint("opening_quantity >= 0", name="ck_training_inv_opening_nonnegative"),
+        CheckConstraint("received_quantity >= 0", name="ck_training_inv_received_nonnegative"),
+        CheckConstraint("consumed_quantity >= 0", name="ck_training_inv_consumed_nonnegative"),
+        CheckConstraint("wasted_quantity >= 0", name="ck_training_inv_wasted_nonnegative"),
+        CheckConstraint("closing_quantity >= 0", name="ck_training_inv_closing_nonnegative"),
+        CheckConstraint("unit_cost >= 0", name="ck_training_inv_unit_cost_nonnegative"),
+        CheckConstraint(
+            "length(trim(ingredient_name)) > 0", name="ck_training_inv_ingredient_not_blank"
+        ),
+        CheckConstraint("length(trim(unit)) > 0", name="ck_training_inv_unit_not_blank"),
+        ForeignKeyConstraint(
+            ["restaurant_id", "branch_id"],
+            ["branches.restaurant_id", "branches.id"],
+            ondelete="RESTRICT",
+            name="fk_training_inv_branch_restaurant",
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "data_source_id"],
+            ["data_sources.restaurant_id", "data_sources.id"],
+            ondelete="RESTRICT",
+            name="fk_training_inv_source_restaurant",
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "import_id"],
+            ["dataset_imports.restaurant_id", "dataset_imports.id"],
+            ondelete="CASCADE",
+            name="fk_training_inv_import_restaurant",
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "ingredient_id"],
+            ["ingredients.restaurant_id", "ingredients.id"],
+            ondelete="RESTRICT",
+            name="fk_training_inv_ingredient_restaurant",
+        ),
+        Index(
+            "uq_training_inv_record_hash",
+            "restaurant_id",
+            "source_record_hash",
+            unique=True,
+        ),
+        Index("ix_training_inv_restaurant_date", "restaurant_id", "business_date"),
+        Index("ix_training_inv_branch_date", "branch_id", "business_date"),
+        Index("ix_training_inv_import", "import_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    restaurant_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("restaurants.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    branch_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    data_source_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    import_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    business_date: Mapped[date] = mapped_column(Date, nullable=False)
+    ingredient_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    ingredient_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    opening_quantity: Mapped[Decimal] = mapped_column(
+        Numeric(14, 4), nullable=False, default=Decimal("0")
+    )
+    received_quantity: Mapped[Decimal] = mapped_column(
+        Numeric(14, 4), nullable=False, default=Decimal("0")
+    )
+    consumed_quantity: Mapped[Decimal] = mapped_column(
+        Numeric(14, 4), nullable=False, default=Decimal("0")
+    )
+    wasted_quantity: Mapped[Decimal] = mapped_column(
+        Numeric(14, 4), nullable=False, default=Decimal("0")
+    )
+    closing_quantity: Mapped[Decimal] = mapped_column(
+        Numeric(14, 4), nullable=False, default=Decimal("0")
+    )
+    unit: Mapped[str] = mapped_column(String(32), nullable=False)
+    unit_cost: Mapped[Decimal] = mapped_column(
+        Numeric(14, 4), nullable=False, default=Decimal("0")
+    )
+    source_record_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    is_synthetic: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+
+
+class MlTrainingRun(Base):
+    __tablename__ = "ml_training_runs"
+    __table_args__ = (
+        UniqueConstraint("restaurant_id", "id", name="uq_ml_training_runs_restaurant_id_id"),
+        CheckConstraint(
+            "model_type IN ('sales_forecast', 'menu_item_demand', 'inventory_consumption', "
+            "'revenue_anomaly', 'inventory_anomaly', 'menu_performance')",
+            name="ck_ml_run_model_type",
+        ),
+        CheckConstraint(
+            "status IN ('queued', 'running', 'completed', 'failed', 'insufficient_data')",
+            name="ck_ml_run_status",
+        ),
+        CheckConstraint(
+            "training_rows >= 0 AND validation_rows >= 0 AND test_rows >= 0",
+            name="ck_ml_run_row_counts_nonnegative",
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "branch_id"],
+            ["branches.restaurant_id", "branches.id"],
+            ondelete="RESTRICT",
+            name="fk_ml_run_branch_restaurant",
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "dataset_import_id"],
+            ["dataset_imports.restaurant_id", "dataset_imports.id"],
+            ondelete="RESTRICT",
+            name="fk_ml_run_import_restaurant",
+        ),
+        Index("ix_ml_training_runs_restaurant_status", "restaurant_id", "status"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    restaurant_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("restaurants.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    branch_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    dataset_import_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    model_type: Mapped[str] = mapped_column(String(48), nullable=False)
+    algorithm: Mapped[str] = mapped_column(String(64), nullable=False)
+    target_variable: Mapped[str] = mapped_column(String(64), nullable=False)
+    training_start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    training_end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    training_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    validation_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    test_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="queued")
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    metrics_json: Mapped[dict[str, object] | None] = mapped_column(JSON, nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+
+
+class MlModelVersion(Base):
+    __tablename__ = "ml_model_versions"
+    __table_args__ = (
+        UniqueConstraint("restaurant_id", "id", name="uq_ml_model_versions_restaurant_id_id"),
+        UniqueConstraint(
+            "restaurant_id",
+            "model_type",
+            "version",
+            name="uq_ml_model_versions_type_ver",
+        ),
+        CheckConstraint("version >= 1", name="ck_ml_model_version_positive"),
+        CheckConstraint(
+            "model_status IN ('candidate', 'active', 'archived', 'failed')",
+            name="ck_ml_model_status",
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "training_run_id"],
+            ["ml_training_runs.restaurant_id", "ml_training_runs.id"],
+            ondelete="RESTRICT",
+            name="fk_ml_model_training_run_restaurant",
+        ),
+        Index(
+            "ix_ml_model_versions_restaurant_type",
+            "restaurant_id",
+            "model_type",
+            "model_status",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    restaurant_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("restaurants.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    model_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    model_type: Mapped[str] = mapped_column(String(48), nullable=False)
+    algorithm: Mapped[str] = mapped_column(String(64), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    target_variable: Mapped[str] = mapped_column(String(64), nullable=False)
+    feature_columns_json: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    hyperparameters_json: Mapped[dict[str, object]] = mapped_column(
+        JSON, nullable=False, default=dict
+    )
+    evaluation_metrics_json: Mapped[dict[str, object]] = mapped_column(
+        JSON, nullable=False, default=dict
+    )
+    artifact_uri: Mapped[str] = mapped_column(String(500), nullable=False)
+    artifact_blob: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    training_run_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    model_status: Mapped[str] = mapped_column(String(24), nullable=False, default="candidate")
+    trained_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+
+
+class MlPrediction(Base):
+    __tablename__ = "ml_predictions"
+    __table_args__ = (
+        CheckConstraint("prediction_horizon >= 1", name="ck_ml_prediction_horizon_positive"),
+        ForeignKeyConstraint(
+            ["restaurant_id", "branch_id"],
+            ["branches.restaurant_id", "branches.id"],
+            ondelete="RESTRICT",
+            name="fk_ml_prediction_branch_restaurant",
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "model_version_id"],
+            ["ml_model_versions.restaurant_id", "ml_model_versions.id"],
+            ondelete="CASCADE",
+            name="fk_ml_prediction_model_restaurant",
+        ),
+        Index("ix_ml_predictions_restaurant_date", "restaurant_id", "target_date"),
+        Index("ix_ml_predictions_model_date", "model_version_id", "target_date"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    restaurant_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("restaurants.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    branch_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    model_version_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    entity_type: Mapped[str] = mapped_column(String(48), nullable=False)
+    entity_id: Mapped[str] = mapped_column(String(160), nullable=False)
+    target_date: Mapped[date] = mapped_column(Date, nullable=False)
+    prediction_horizon: Mapped[int] = mapped_column(Integer, nullable=False)
+    predicted_value: Mapped[Decimal] = mapped_column(Numeric(14, 4), nullable=False)
+    lower_bound: Mapped[Decimal | None] = mapped_column(Numeric(14, 4), nullable=True)
+    upper_bound: Mapped[Decimal | None] = mapped_column(Numeric(14, 4), nullable=True)
+    actual_value: Mapped[Decimal | None] = mapped_column(Numeric(14, 4), nullable=True)
+    generated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+
+
+class BusinessAnomaly(Base):
+    __tablename__ = "business_anomalies"
+    __table_args__ = (
+        CheckConstraint(
+            "anomaly_type IN ('revenue_anomaly', 'inventory_anomaly')",
+            name="ck_business_anomaly_type",
+        ),
+        CheckConstraint(
+            "severity IN ('low', 'medium', 'high', 'critical')",
+            name="ck_business_anomaly_severity",
+        ),
+        CheckConstraint(
+            "status IN ('open', 'acknowledged', 'resolved', 'dismissed')",
+            name="ck_business_anomaly_status",
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "branch_id"],
+            ["branches.restaurant_id", "branches.id"],
+            ondelete="RESTRICT",
+            name="fk_business_anomaly_branch_restaurant",
+        ),
+        Index("ix_business_anomalies_restaurant_detected", "restaurant_id", "detected_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    restaurant_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("restaurants.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    branch_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    anomaly_type: Mapped[str] = mapped_column(String(48), nullable=False)
+    metric_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    observed_value: Mapped[Decimal] = mapped_column(Numeric(14, 4), nullable=False)
+    expected_value: Mapped[Decimal] = mapped_column(Numeric(14, 4), nullable=False)
+    anomaly_score: Mapped[Decimal] = mapped_column(Numeric(10, 4), nullable=False)
+    severity: Mapped[str] = mapped_column(String(16), nullable=False)
+    detected_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="open")
+    explanation: Mapped[str] = mapped_column(Text, nullable=False)

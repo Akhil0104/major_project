@@ -66,6 +66,7 @@ const TopSellingItemsChart = lazy(() =>
     default: module.TopSellingItemsChart,
   })),
 )
+const BiDashboardSection = lazy(() => import('./components/BiDashboardSection'))
 
 type Resource<T> = {
   data: T | null
@@ -1037,6 +1038,10 @@ function DashboardPage() {
           <QuickAction icon={FileText} label="View reports" to="/reports" />
         </div>
       </section>
+
+      <Suspense fallback={<ChartSkeleton />}>
+        <BiDashboardSection initialBranchId={selectedBranch?.id} restaurantId={restaurant.id} />
+      </Suspense>
     </div>
   )
 }
