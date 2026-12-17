@@ -257,3 +257,16 @@ it('completes forgot-password recovery flow across all four screens', async () =
   await user.click(screen.getByRole('button', { name: 'Return to sign in' }))
   expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeTruthy()
 })
+
+it('shows backend-enforced RBAC guidance on sign-in and create-account without self-assigned role inputs', async () => {
+  const user = userEvent.setup()
+  renderAuthPage()
+
+  expect(screen.getByText(/Role-based access:/i)).toBeTruthy()
+  expect(screen.queryByRole('combobox', { name: /role/i })).toBeNull()
+
+  await user.click(screen.getByRole('button', { name: 'Create an account' }))
+  expect(screen.getByText('Role-based access control')).toBeTruthy()
+  expect(screen.getByText(/Roles cannot be self-assigned during public registration/i)).toBeTruthy()
+  expect(screen.queryByRole('combobox', { name: /role/i })).toBeNull()
+})

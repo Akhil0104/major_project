@@ -555,10 +555,36 @@ function AuthPage() {
                   </div>
                 )}
 
-                {!isRegister && (
-                  <p className="rounded-lg bg-slate-50 px-3 py-2.5 text-xs leading-5 text-bm-muted">
-                    Your access token stays in memory and is cleared when you reload this page.
-                  </p>
+                {isRegister ? (
+                  <div
+                    className="rounded-xl border border-bm-border bg-slate-50 px-3.5 py-3 text-xs leading-5 text-bm-muted"
+                    role="note"
+                  >
+                    <p className="font-semibold text-bm-text">Role-based access control</p>
+                    <p className="mt-1">
+                      Roles cannot be self-assigned during public registration. Create a restaurant
+                      after sign-in to become an <span className="font-semibold text-bm-text">OWNER</span>,
+                      or ask an existing Owner to authorize your email as{' '}
+                      <span className="font-semibold text-bm-text">MANAGER</span> or{' '}
+                      <span className="font-semibold text-bm-text">ANALYST</span>.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div
+                      className="rounded-xl border border-bm-border bg-slate-50 px-3.5 py-2.5 text-xs leading-5 text-bm-muted"
+                      role="note"
+                    >
+                      <span className="font-semibold text-bm-text">Role-based access:</span>{' '}
+                      Your assigned <span className="font-semibold text-bm-text">OWNER</span>,{' '}
+                      <span className="font-semibold text-bm-text">MANAGER</span>, or{' '}
+                      <span className="font-semibold text-bm-text">ANALYST</span> permissions are
+                      verified by the backend after sign-in.
+                    </div>
+                    <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs leading-5 text-bm-muted">
+                      Your access token stays in memory and is cleared when you reload this page.
+                    </p>
+                  </div>
                 )}
 
                 <ApiErrorBanner apiError={apiError} />
