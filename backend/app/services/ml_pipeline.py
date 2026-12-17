@@ -1009,6 +1009,29 @@ def list_anomalies(session: Session, restaurant_id: UUID) -> list[BusinessAnomal
     return [_to_anomaly_response(r) for r in rows]
 
 
+def update_anomaly_status(
+    session: Session,
+    restaurant_id: UUID,
+    anomaly_id: UUID,
+    next_status: str,
+) -> BusinessAnomalyResponse:
+    anom = session.scalar(
+        select(BusinessAnomaly).where(
+            BusinessAnomaly.id == anomaly_id,
+            BusinessAnomaly.restaurant_id == restaurant_id,
+        )
+    )
+    if anom is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Business anomaly was not found for this restaurant.",
+        )
+    anom.status = next_status
+    commit_session(session)
+    session.refresh(anom)
+    return _to_anomaly_response(anom)
+
+
 def analyze_menu_performance(
     session: Session, restaurant_id: UUID, *, branch_id: UUID | None = None
 ) -> MenuPerformanceAnalysisResponse:

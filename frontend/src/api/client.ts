@@ -59,6 +59,15 @@ export function getApiErrorMessage(error: unknown): string {
     if (!error.response) {
       return 'Could not reach BizMind. Check that the API is running and try again.'
     }
+    const status = error.response.status
+    if (status === 401) return 'Your session has expired. Please sign in again.'
+    if (status === 403) return 'You do not have permission to perform this action.'
+    if (status === 404) return 'The requested resource was not found.'
+    if (status === 429) return 'Too many requests. Please wait a moment and try again.'
+    if (status === 502) return 'Upstream service returned a gateway error (502).'
+    if (status === 503) return 'The requested service is temporarily unavailable (503).'
+    if (status === 504) return 'The request timed out (504). Please try again.'
+    if (status >= 500) return `The server encountered an error (${status}). Please try again.`
   }
   return 'Something went wrong. Please try again.'
 }

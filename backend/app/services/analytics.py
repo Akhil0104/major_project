@@ -138,6 +138,7 @@ def calculate_sales_summary(
 
     conditions = [
         SaleLine.restaurant_id == restaurant_id,
+        SaleLine.voided_at.is_(None),
         SaleLine.business_date >= start_date,
         SaleLine.business_date <= end_date,
     ]
@@ -194,6 +195,7 @@ def calculate_sales_analytics(
 
     sale_conditions = [
         SaleLine.restaurant_id == restaurant_id,
+        SaleLine.voided_at.is_(None),
         SaleLine.business_date >= start_date,
         SaleLine.business_date <= end_date,
     ]

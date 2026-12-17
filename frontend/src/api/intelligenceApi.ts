@@ -181,6 +181,40 @@ export async function askCopilot(
   return response.data
 }
 
+export type BusinessAnomalyItem = {
+  id: string
+  restaurant_id: string
+  branch_id: string | null
+  anomaly_type: 'revenue_anomaly' | 'inventory_anomaly'
+  metric_name: string
+  observed_value: string
+  expected_value: string
+  anomaly_score: string
+  severity: 'low' | 'medium' | 'high' | 'critical'
+  detected_at: string
+  status: 'open' | 'acknowledged' | 'resolved' | 'dismissed'
+  explanation: string
+}
+
+export async function getMlAnomalies(restaurantId: string): Promise<BusinessAnomalyItem[]> {
+  const response = await apiClient.get<BusinessAnomalyItem[]>(
+    `/restaurants/${restaurantId}/ml/anomalies`,
+  )
+  return response.data
+}
+
+export async function updateMlAnomalyStatus(
+  restaurantId: string,
+  anomalyId: string,
+  status: 'open' | 'acknowledged' | 'resolved' | 'dismissed',
+): Promise<BusinessAnomalyItem> {
+  const response = await apiClient.patch<BusinessAnomalyItem>(
+    `/restaurants/${restaurantId}/ml/anomalies/${anomalyId}`,
+    { status },
+  )
+  return response.data
+}
+
 export async function askCopilotInsights(
   restaurantId: string,
   input: {

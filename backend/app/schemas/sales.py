@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.schemas.common import InputSchema, ListResponse
+from app.schemas.common import InputSchema, ListResponse, UpdateSchema
 
 
 class SaleEntry(InputSchema):
@@ -24,6 +24,28 @@ class SaleEntry(InputSchema):
         return normalized
 
 
+class SaleUpdate(UpdateSchema):
+    business_date: date | None = None
+    branch_id: UUID | None = None
+    item_name: str | None = Field(default=None, min_length=1, max_length=160)
+    quantity: Decimal | None = Field(default=None, gt=0, max_digits=18, decimal_places=4)
+    unit_price: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=4)
+
+    @field_validator("item_name")
+    @classmethod
+    def reject_blank_item_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("item_name cannot be blank.")
+        return normalized
+
+
+class SaleVoidRequest(InputSchema):
+    reason: str | None = Field(default=None, max_length=255)
+
+
 class SaleResponse(BaseModel):
     id: UUID
     business_date: date
@@ -36,6 +58,8 @@ class SaleResponse(BaseModel):
     source: Literal["manual", "import", "order"] = "manual"
     order_item_id: UUID | None = None
     import_batch_id: UUID | None = None
+    voided_at: datetime | None = None
+    void_reason: str | None = None
     created_at: datetime | None = None
 
 

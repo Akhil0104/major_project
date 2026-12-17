@@ -125,6 +125,10 @@ class BusinessAnomalyResponse(BaseModel):
     explanation: str
 
 
+class BusinessAnomalyStatusUpdate(BaseModel):
+    status: Literal["open", "acknowledged", "resolved", "dismissed"]
+
+
 class MenuPerformanceItem(BaseModel):
     item_name: str
     category: str | None

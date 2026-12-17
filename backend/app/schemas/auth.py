@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.schemas.common import InputSchema, ListResponse, ResponseSchema, UpdateSchema
 
@@ -17,8 +17,39 @@ class UserResponse(BaseModel):
 
     id: str
     email: EmailStr
+    full_name: str | None = None
+    phone: str | None = None
     email_verified: bool = False
     two_factor_enabled: bool = False
+
+
+class ProfileUpdateRequest(UpdateSchema):
+    full_name: str | None = Field(default=None, max_length=160)
+    phone: str | None = Field(default=None, max_length=32)
+
+    @field_validator("full_name")
+    @classmethod
+    def validate_full_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        trimmed = value.strip()
+        if not trimmed:
+            return None
+        if len(trimmed) < 2:
+            raise ValueError("Full name must be at least 2 characters.")
+        return trimmed
+
+    @field_validator("phone")
+    @classmethod
+    def validate_phone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        trimmed = value.strip()
+        if not trimmed:
+            return None
+        if len(trimmed) < 7:
+            raise ValueError("Phone number must be at least 7 characters.")
+        return trimmed
 
 
 class UserCreate(InputSchema):

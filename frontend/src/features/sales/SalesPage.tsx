@@ -1,8 +1,8 @@
-import { CircleDollarSign, Plus, RefreshCw, TrendingUp } from 'lucide-react'
+import { CircleDollarSign, Pencil, Plus, RefreshCw, Trash2, TrendingUp } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { getApiErrorMessage } from '../../api/client'
-import { createSale, getSales, getSalesSummary } from '../../api/salesApi'
+import { createSale, getSales, getSalesSummary, updateSale, voidSale } from '../../api/salesApi'
 import type { SaleRecord, SalesSummary } from '../../api/types'
 import {
   DataTable,
@@ -12,6 +12,7 @@ import {
   FilterDropdown,
   FormInput,
   FormSelect,
+  Modal,
   PageHeader,
   Pagination,
   PrimaryButton,
@@ -92,6 +93,20 @@ function SalesPage() {
   const [formError, setFormError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
+
+  const [editingSale, setEditingSale] = useState<SaleRecord | null>(null)
+  const [editDate, setEditDate] = useState('')
+  const [editBranchId, setEditBranchId] = useState('')
+  const [editItemName, setEditItemName] = useState('')
+  const [editQuantity, setEditQuantity] = useState('')
+  const [editUnitPrice, setEditUnitPrice] = useState('')
+  const [editError, setEditError] = useState<string | null>(null)
+  const [editSaving, setEditSaving] = useState(false)
+
+  const [voidingSale, setVoidingSale] = useState<SaleRecord | null>(null)
+  const [voidReason, setVoidReason] = useState('')
+  const [voidError, setVoidError] = useState<string | null>(null)
+  const [voidBusy, setVoidBusy] = useState(false)
 
   const activeBranchParam = branchFilter !== 'all' ? branchFilter : undefined
 
@@ -210,6 +225,77 @@ function SalesPage() {
     }
   }
 
+  function openEditModal(line: SaleRecord) {
+    setEditingSale(line)
+    setEditDate(line.business_date)
+    setEditBranchId(line.branch_id ?? '')
+    setEditItemName(line.item_name)
+    setEditQuantity(String(line.quantity))
+    setEditUnitPrice(String(line.unit_price))
+    setEditError(null)
+  }
+
+  async function handleSaveEdit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!editingSale) return
+    const trimmedName = editItemName.trim()
+    if (!editDate) {
+      setEditError('Business date is required.')
+      return
+    }
+    if (!trimmedName) {
+      setEditError('Item name is required.')
+      return
+    }
+    if (!isValidPositiveDecimal(editQuantity)) {
+      setEditError('Quantity must be greater than zero.')
+      return
+    }
+    if (!isValidNonNegativeDecimal(editUnitPrice)) {
+      setEditError('Unit price must be zero or greater.')
+      return
+    }
+
+    setEditError(null)
+    setEditSaving(true)
+    try {
+      const updated = await updateSale(restaurant.id, editingSale.id, {
+        business_date: editDate,
+        branch_id: editBranchId || null,
+        item_name: trimmedName,
+        quantity: editQuantity.trim(),
+        unit_price: editUnitPrice.trim(),
+      })
+      setEditingSale(null)
+      setToast(
+        `Updated sale for "${updated.item_name}" (${formatMoney(restaurant.currency, updated.total_amount)}).`,
+      )
+      await refreshData()
+    } catch (requestError) {
+      setEditError(getApiErrorMessage(requestError))
+    } finally {
+      setEditSaving(false)
+    }
+  }
+
+  async function handleConfirmVoid(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!voidingSale) return
+    setVoidError(null)
+    setVoidBusy(true)
+    try {
+      const voided = await voidSale(restaurant.id, voidingSale.id, voidReason.trim() || undefined)
+      setVoidingSale(null)
+      setVoidReason('')
+      setToast(`Voided sale "${voided.item_name}" (${voided.business_date}).`)
+      await refreshData()
+    } catch (requestError) {
+      setVoidError(getApiErrorMessage(requestError))
+    } finally {
+      setVoidBusy(false)
+    }
+  }
+
   const filteredLines = useMemo(() => {
     const query = searchQuery.trim().toLowerCase()
     if (!query) return salesLines
@@ -277,6 +363,43 @@ function SalesPage() {
         </span>
       ),
     },
+    ...(canManage
+      ? [
+          {
+            key: 'actions',
+            header: 'Actions',
+            render: (line: SaleRecord) =>
+              line.source === 'order' || line.order_item_id ? (
+                <span className="text-xs text-bm-muted">Managed by Order</span>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <SecondaryButton
+                    aria-label={`Edit ${line.item_name}`}
+                    className="min-h-8 px-2.5 py-1 text-xs"
+                    onClick={() => openEditModal(line)}
+                    type="button"
+                  >
+                    <Pencil aria-hidden="true" size={13} />
+                    Edit
+                  </SecondaryButton>
+                  <SecondaryButton
+                    aria-label={`Void ${line.item_name}`}
+                    className="min-h-8 border-rose-200 px-2.5 py-1 text-xs text-rose-700 hover:bg-rose-50"
+                    onClick={() => {
+                      setVoidingSale(line)
+                      setVoidReason('')
+                      setVoidError(null)
+                    }}
+                    type="button"
+                  >
+                    <Trash2 aria-hidden="true" size={13} />
+                    Void
+                  </SecondaryButton>
+                </div>
+              ),
+          },
+        ]
+      : []),
   ]
 
   return (
@@ -498,6 +621,108 @@ function SalesPage() {
           </>
         )}
       </section>
+
+      <Modal
+        description="Update quantity, price, date, or branch for this sales line."
+        onClose={() => setEditingSale(null)}
+        open={editingSale !== null}
+        title="Edit sale line"
+      >
+        <form className="space-y-4" onSubmit={handleSaveEdit}>
+          {editError && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700" role="alert">
+              {editError}
+            </div>
+          )}
+          <FormInput
+            label="Business date"
+            onChange={(e) => setEditDate(e.target.value)}
+            required
+            type="date"
+            value={editDate}
+          />
+          <FormSelect
+            label="Branch"
+            onChange={(e) => setEditBranchId(e.target.value)}
+            value={editBranchId}
+          >
+            <option value="">Unassigned</option>
+            {activeBranches.map((branch) => (
+              <option key={branch.id} value={branch.id}>
+                {branch.name}
+              </option>
+            ))}
+          </FormSelect>
+          <FormInput
+            label="Item name"
+            onChange={(e) => setEditItemName(e.target.value)}
+            required
+            value={editItemName}
+          />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <FormInput
+              label="Quantity"
+              min="0.0001"
+              onChange={(e) => setEditQuantity(e.target.value)}
+              required
+              step="any"
+              type="number"
+              value={editQuantity}
+            />
+            <FormInput
+              label={`Unit price (${restaurant.currency})`}
+              min="0"
+              onChange={(e) => setEditUnitPrice(e.target.value)}
+              required
+              step="any"
+              type="number"
+              value={editUnitPrice}
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <SecondaryButton onClick={() => setEditingSale(null)} type="button">
+              Cancel
+            </SecondaryButton>
+            <PrimaryButton disabled={editSaving} type="submit">
+              {editSaving ? 'Saving...' : 'Save changes'}
+            </PrimaryButton>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        description="Voiding preserves this record in the audit trail while removing it from active sales totals."
+        onClose={() => setVoidingSale(null)}
+        open={voidingSale !== null}
+        title="Confirm void sale"
+      >
+        <form className="space-y-4" onSubmit={handleConfirmVoid}>
+          {voidError && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700" role="alert">
+              {voidError}
+            </div>
+          )}
+          <p className="text-sm text-bm-muted">
+            Are you sure you want to void{' '}
+            <span className="font-semibold text-bm-text">{voidingSale?.item_name}</span> (
+            {voidingSale ? formatMoney(restaurant.currency, voidingSale.total_amount) : ''})?
+          </p>
+          <FormInput
+            label="Void reason (optional)"
+            onChange={(e) => setVoidReason(e.target.value)}
+            placeholder="Duplicate entry, pricing correction, etc."
+            value={voidReason}
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <SecondaryButton onClick={() => setVoidingSale(null)} type="button">
+              Cancel
+            </SecondaryButton>
+            <PrimaryButton disabled={voidBusy} type="submit">
+              {voidBusy ? 'Voiding...' : 'Confirm void'}
+            </PrimaryButton>
+          </div>
+        </form>
+      </Modal>
     </div>
   )
 }

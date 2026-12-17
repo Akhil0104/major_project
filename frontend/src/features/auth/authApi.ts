@@ -16,6 +16,14 @@ export async function fetchCurrentUser(): Promise<User> {
   return response.data
 }
 
+export async function updateProfile(input: {
+  full_name?: string | null
+  phone?: string | null
+}): Promise<User> {
+  const response = await apiClient.patch<User>('/auth/me', input)
+  return response.data
+}
+
 export async function sendEmailVerification(): Promise<{
   detail: string
   cooldown_seconds: number

@@ -1,5 +1,5 @@
 import hashlib
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated
 from uuid import UUID
@@ -24,6 +24,8 @@ from app.schemas.sales import (
     SalesAnalyticsResponse,
     SalesReportType,
     SalesSummaryResponse,
+    SaleUpdate,
+    SaleVoidRequest,
 )
 from app.services.analytics import (
     calculate_sales_analytics,
@@ -51,6 +53,8 @@ def serialize_sale(sale: SaleLine, branch_name: str | None = None) -> SaleRespon
         source=sale.source,  # type: ignore[arg-type]
         order_item_id=sale.order_item_id,
         import_batch_id=sale.import_batch_id,
+        voided_at=sale.voided_at,
+        void_reason=sale.void_reason,
         created_at=sale.created_at,
     )
 
@@ -121,7 +125,10 @@ def list_sales(
             (Branch.id == SaleLine.branch_id)
             & (Branch.restaurant_id == SaleLine.restaurant_id),
         )
-        .where(SaleLine.restaurant_id == restaurant_id)
+        .where(
+            SaleLine.restaurant_id == restaurant_id,
+            SaleLine.voided_at.is_(None),
+        )
     )
     if start_date is not None:
         statement = statement.where(SaleLine.business_date >= start_date)
@@ -194,6 +201,146 @@ def create_sale(
     commit_session(session)
     session.refresh(sale)
     return serialize_sale(sale, branch_name)
+
+
+def _get_editable_sale_or_404(
+    session: DatabaseSession,
+    restaurant_id: UUID,
+    sale_id: UUID,
+) -> SaleLine:
+    sale = session.scalar(
+        select(SaleLine).where(
+            SaleLine.id == sale_id,
+            SaleLine.restaurant_id == restaurant_id,
+        )
+    )
+    if sale is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Sale record was not found for this restaurant.",
+        )
+    if sale.voided_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Voided sales cannot be modified.",
+        )
+    if sale.source == "order" or sale.order_item_id is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Settled order sales lines cannot be modified directly; manage them on Orders.",
+        )
+    return sale
+
+
+@router.patch("/sales/{sale_id}", response_model=SaleResponse)
+def update_sale(
+    restaurant_id: UUID,
+    sale_id: UUID,
+    payload: SaleUpdate,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> SaleResponse:
+    role = require_restaurant_membership(session, current_user.id, restaurant_id)
+    require_write_role(role)
+    sale = _get_editable_sale_or_404(session, restaurant_id, sale_id)
+
+    fields_set = payload.model_fields_set
+    if "business_date" in fields_set and payload.business_date is not None:
+        sale.business_date = payload.business_date
+    if "branch_id" in fields_set:
+        if payload.branch_id is not None:
+            get_restaurant_branch_or_404(
+                session, restaurant_id, payload.branch_id, require_active=True
+            )
+        sale.branch_id = payload.branch_id
+    if "item_name" in fields_set and payload.item_name is not None:
+        sale.item_name = payload.item_name.strip()
+    if "quantity" in fields_set and payload.quantity is not None:
+        sale.quantity = payload.quantity
+    if "unit_price" in fields_set and payload.unit_price is not None:
+        sale.unit_price = payload.unit_price
+
+    sale.total_amount = calculate_total(sale.quantity, sale.unit_price)
+    record_audit_event(
+        session,
+        restaurant_id=restaurant_id,
+        actor_id=current_user.id,
+        actor_email=current_user.email,
+        entity_type="sale_line",
+        entity_id=sale.id,
+        action="update",
+        changes={
+            "business_date": sale.business_date.isoformat(),
+            "branch_id": str(sale.branch_id) if sale.branch_id else None,
+            "item_name": sale.item_name,
+            "quantity": str(sale.quantity),
+            "unit_price": str(sale.unit_price),
+            "total_amount": str(sale.total_amount),
+        },
+    )
+    commit_session(session)
+    session.refresh(sale)
+    branch_name = None
+    if sale.branch_id is not None:
+        branch_name = session.scalar(select(Branch.name).where(Branch.id == sale.branch_id))
+    return serialize_sale(sale, branch_name)
+
+
+def _perform_void_sale(
+    session: DatabaseSession,
+    restaurant_id: UUID,
+    sale_id: UUID,
+    current_user: CurrentUser,
+    reason: str | None = None,
+) -> SaleResponse:
+    role = require_restaurant_membership(session, current_user.id, restaurant_id)
+    require_write_role(role)
+    sale = _get_editable_sale_or_404(session, restaurant_id, sale_id)
+    sale.voided_at = datetime.now(UTC)
+    sale.void_reason = reason.strip() if reason and reason.strip() else "Voided by manager"
+    record_audit_event(
+        session,
+        restaurant_id=restaurant_id,
+        actor_id=current_user.id,
+        actor_email=current_user.email,
+        entity_type="sale_line",
+        entity_id=sale.id,
+        action="void",
+        changes={"void_reason": sale.void_reason},
+    )
+    commit_session(session)
+    session.refresh(sale)
+    branch_name = None
+    if sale.branch_id is not None:
+        branch_name = session.scalar(select(Branch.name).where(Branch.id == sale.branch_id))
+    return serialize_sale(sale, branch_name)
+
+
+@router.post("/sales/{sale_id}/void", response_model=SaleResponse)
+def void_sale(
+    restaurant_id: UUID,
+    sale_id: UUID,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+    payload: SaleVoidRequest | None = None,
+) -> SaleResponse:
+    return _perform_void_sale(
+        session,
+        restaurant_id,
+        sale_id,
+        current_user,
+        payload.reason if payload else None,
+    )
+
+
+@router.delete("/sales/{sale_id}", response_model=SaleResponse)
+def delete_sale_soft_void(
+    restaurant_id: UUID,
+    sale_id: UUID,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> SaleResponse:
+    return _perform_void_sale(session, restaurant_id, sale_id, current_user, None)
 
 
 @router.get("/sales/imports", response_model=ImportBatchListResponse)

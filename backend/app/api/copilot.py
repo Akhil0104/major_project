@@ -3,6 +3,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.agents.copilot import (
     LLMProviderError,
@@ -58,19 +59,25 @@ async def ask_copilot(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="The copilot LLM provider is not configured.",
         ) from None
-    except LLMProviderError:
+    except LLMProviderError as exc:
         logger.warning(
             "Copilot chat failed due to upstream LLM provider error.",
             extra={
                 "event": "copilot.chat.provider_error",
                 "llm_model": settings.llm_model or "unconfigured",
                 "llm_base_url": _sanitize_llm_base_url(settings.llm_base_url),
-                "http_status_category": "5xx",
+                "http_status_category": f"{exc.status_code // 100}xx",
             },
         )
         raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="The copilot could not reach its configured LLM provider.",
+            status_code=exc.status_code,
+            detail=exc.user_detail,
+        ) from None
+    except SQLAlchemyError:
+        logger.exception("Database error while retrieving copilot evidence.")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Could not retrieve restaurant data from PostgreSQL.",
         ) from None
 
     return CopilotResponse(

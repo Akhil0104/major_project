@@ -119,6 +119,26 @@ export async function createSale(restaurantId: string, input: SaleInput) {
   return response.data
 }
 
+export async function updateSale(
+  restaurantId: string,
+  saleId: string,
+  input: Partial<SaleInput>,
+) {
+  const response = await apiClient.patch<SaleRecord>(
+    `/restaurants/${restaurantId}/sales/${saleId}`,
+    input,
+  )
+  return response.data
+}
+
+export async function voidSale(restaurantId: string, saleId: string, reason?: string) {
+  const response = await apiClient.post<SaleRecord>(
+    `/restaurants/${restaurantId}/sales/${saleId}/void`,
+    reason ? { reason } : {},
+  )
+  return response.data
+}
+
 function makeUpload(file: File) {
   const formData = new FormData()
   formData.append('file', file)

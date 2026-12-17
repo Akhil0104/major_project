@@ -17,6 +17,7 @@ from app.schemas.auth import (
     PasswordResetRequest,
     PasswordResetVerifyRequest,
     PasswordResetVerifyResponse,
+    ProfileUpdateRequest,
     TokenResponse,
     TwoFactorChallengeResponse,
     TwoFactorDisableRequest,
@@ -43,6 +44,8 @@ def serialize_user(user: User) -> UserResponse:
     return UserResponse(
         id=str(user.id),
         email=user.email,
+        full_name=user.full_name,
+        phone=user.phone,
         email_verified=bool(user.email_verified),
         two_factor_enabled=bool(user.two_factor_enabled),
     )
@@ -119,6 +122,22 @@ def login(
 
 @router.get("/me", response_model=UserResponse)
 def get_me(current_user: CurrentUser) -> UserResponse:
+    return serialize_user(current_user)
+
+
+@router.patch("/me", response_model=UserResponse)
+def update_me(
+    payload: ProfileUpdateRequest,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> UserResponse:
+    fields_set = payload.model_fields_set
+    if "full_name" in fields_set:
+        current_user.full_name = payload.full_name
+    if "phone" in fields_set:
+        current_user.phone = payload.phone
+    commit_session(session)
+    session.refresh(current_user)
     return serialize_user(current_user)
 
 

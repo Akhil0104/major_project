@@ -6,6 +6,7 @@ from app.api.dependencies import CurrentUser, DatabaseSession
 from app.db.session import get_session_factory
 from app.schemas.ml import (
     BusinessAnomalyResponse,
+    BusinessAnomalyStatusUpdate,
     MenuPerformanceAnalysisResponse,
     MlForecastGenerateRequest,
     MlModelVersionResponse,
@@ -26,6 +27,7 @@ from app.services.ml_pipeline import (
     list_predictions,
     list_training_runs,
     queue_training_run,
+    update_anomaly_status,
 )
 from app.services.restaurants import require_restaurant_membership, require_restaurant_role
 
@@ -173,6 +175,24 @@ def get_anomalies_endpoint(
 ) -> list[BusinessAnomalyResponse]:
     require_restaurant_membership(session, current_user.id, restaurant_id)
     return list_anomalies(session, restaurant_id)
+
+
+@router.patch("/anomalies/{anomaly_id}", response_model=BusinessAnomalyResponse)
+def update_anomaly_status_endpoint(
+    restaurant_id: UUID,
+    anomaly_id: UUID,
+    payload: BusinessAnomalyStatusUpdate,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> BusinessAnomalyResponse:
+    require_restaurant_role(
+        session,
+        current_user.id,
+        restaurant_id,
+        WRITE_ROLES,
+        detail="This restaurant role cannot update anomaly status.",
+    )
+    return update_anomaly_status(session, restaurant_id, anomaly_id, payload.status)
 
 
 @router.get("/menu-performance", response_model=MenuPerformanceAnalysisResponse)

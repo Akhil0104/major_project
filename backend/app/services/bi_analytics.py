@@ -125,6 +125,7 @@ def build_bi_dashboard(
         )
         .where(
             SaleLine.restaurant_id == restaurant_id,
+            SaleLine.voided_at.is_(None),
             SaleLine.business_date >= start_date,
             SaleLine.business_date <= end_date,
         )
@@ -216,6 +217,7 @@ def build_bi_dashboard(
         select(SaleLine.branch_id, func.coalesce(func.sum(SaleLine.total_amount), 0))
         .where(
             SaleLine.restaurant_id == restaurant_id,
+            SaleLine.voided_at.is_(None),
             SaleLine.branch_id.is_not(None),
             SaleLine.business_date >= start_date,
             SaleLine.business_date <= end_date,

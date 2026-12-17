@@ -49,6 +49,7 @@ import {
   enableTwoFactor,
   fetchCurrentUser,
   sendEmailVerification,
+  updateProfile,
   verifyEmailCode,
 } from '../auth/authApi'
 import { OtpCodeInput } from '../auth/OtpCodeInput'
@@ -124,6 +125,50 @@ export function ProfilePage() {
   const [disableModalOpen, setDisableModalOpen] = useState(false)
   const [disablePassword, setDisablePassword] = useState('')
   const [disableError, setDisableError] = useState<string | null>(null)
+
+  const [editingProfile, setEditingProfile] = useState(false)
+  const [profileFullName, setProfileFullName] = useState(user?.full_name ?? '')
+  const [profilePhone, setProfilePhone] = useState(user?.phone ?? '')
+  const [profileError, setProfileError] = useState<string | null>(null)
+  const [profileSaving, setProfileSaving] = useState(false)
+
+  function openEditProfile() {
+    setProfileFullName(user?.full_name ?? '')
+    setProfilePhone(user?.phone ?? '')
+    setProfileError(null)
+    setEditingProfile(true)
+  }
+
+  async function handleSaveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const trimmedName = profileFullName.trim()
+    const trimmedPhone = profilePhone.trim()
+    if (trimmedName && trimmedName.length < 2) {
+      setProfileError('Full name must be at least 2 characters.')
+      return
+    }
+    if (trimmedPhone && trimmedPhone.length < 7) {
+      setProfileError('Phone number must be at least 7 characters.')
+      return
+    }
+    setProfileError(null)
+    setProfileSaving(true)
+    try {
+      const updated = await updateProfile({
+        full_name: trimmedName || null,
+        phone: trimmedPhone || null,
+      })
+      updateUser?.(updated)
+      const fresh = await fetchCurrentUser().catch(() => updated)
+      updateUser?.(fresh)
+      setEditingProfile(false)
+      setToast('Profile updated.')
+    } catch (requestError) {
+      setProfileError(getApiErrorMessage(requestError))
+    } finally {
+      setProfileSaving(false)
+    }
+  }
 
   useEffect(() => {
     let active = true
@@ -277,31 +322,89 @@ export function ProfilePage() {
       <StaggerContainer className="grid gap-4 md:grid-cols-2">
         <StaggerItem>
           <InteractiveCard className="rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card">
-            <div className="flex items-center gap-3">
-              <span className="flex size-10 items-center justify-center rounded-xl bg-bm-blue-100 text-bm-blue-700">
-                <UserRound aria-hidden="true" size={20} />
-              </span>
-              <div>
-                <h2 className="text-base font-semibold text-bm-text">Account identity</h2>
-                <p className="text-xs text-bm-muted">Authenticated session details</p>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="flex size-10 items-center justify-center rounded-xl bg-bm-blue-100 text-bm-blue-700">
+                  <UserRound aria-hidden="true" size={20} />
+                </span>
+                <div>
+                  <h2 className="text-base font-semibold text-bm-text">Account identity</h2>
+                  <p className="text-xs text-bm-muted">Authenticated session details</p>
+                </div>
               </div>
+              {!editingProfile && (
+                <SecondaryButton
+                  className="min-h-8 px-3 py-1 text-xs"
+                  onClick={openEditProfile}
+                  type="button"
+                >
+                  Edit Profile
+                </SecondaryButton>
+              )}
             </div>
-            <dl className="mt-5 space-y-3 text-sm">
-              <div className="flex items-center justify-between gap-4 border-b border-bm-border pb-2.5">
-                <dt className="text-bm-muted">Email</dt>
-                <dd className="font-medium text-bm-text">{user?.email ?? 'Authenticated user'}</dd>
-              </div>
-              <div className="flex items-center justify-between gap-4 border-b border-bm-border pb-2.5">
-                <dt className="text-bm-muted">Account ID</dt>
-                <dd className="font-mono text-xs text-bm-text">{user?.id ?? 'Unavailable'}</dd>
-              </div>
-              <div className="flex items-center justify-between gap-4">
-                <dt className="text-bm-muted">Session security</dt>
-                <dd>
-                  <StatusBadge tone="info">In-memory bearer session</StatusBadge>
-                </dd>
-              </div>
-            </dl>
+            {editingProfile ? (
+              <form className="mt-5 space-y-3" onSubmit={handleSaveProfile}>
+                {profileError && (
+                  <div
+                    className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"
+                    role="alert"
+                  >
+                    {profileError}
+                  </div>
+                )}
+                <FormInput
+                  label="Full name"
+                  onChange={(e) => setProfileFullName(e.target.value)}
+                  placeholder="Your full name"
+                  value={profileFullName}
+                />
+                <FormInput
+                  label="Phone number"
+                  onChange={(e) => setProfilePhone(e.target.value)}
+                  placeholder="+1-555-0100"
+                  value={profilePhone}
+                />
+                <div className="flex justify-end gap-2 pt-1">
+                  <SecondaryButton
+                    onClick={() => {
+                      setEditingProfile(false)
+                      setProfileError(null)
+                    }}
+                    type="button"
+                  >
+                    Cancel
+                  </SecondaryButton>
+                  <PrimaryButton disabled={profileSaving} type="submit">
+                    {profileSaving ? 'Saving...' : 'Save'}
+                  </PrimaryButton>
+                </div>
+              </form>
+            ) : (
+              <dl className="mt-5 space-y-3 text-sm">
+                <div className="flex items-center justify-between gap-4 border-b border-bm-border pb-2.5">
+                  <dt className="text-bm-muted">Full name</dt>
+                  <dd className="font-medium text-bm-text">{user?.full_name || 'Not set'}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-4 border-b border-bm-border pb-2.5">
+                  <dt className="text-bm-muted">Phone</dt>
+                  <dd className="font-medium text-bm-text">{user?.phone || 'Not set'}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-4 border-b border-bm-border pb-2.5">
+                  <dt className="text-bm-muted">Email</dt>
+                  <dd className="font-medium text-bm-text">{user?.email ?? 'Authenticated user'}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-4 border-b border-bm-border pb-2.5">
+                  <dt className="text-bm-muted">Account ID</dt>
+                  <dd className="font-mono text-xs text-bm-text">{user?.id ?? 'Unavailable'}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-4">
+                  <dt className="text-bm-muted">Session security</dt>
+                  <dd>
+                    <StatusBadge tone="info">In-memory bearer session</StatusBadge>
+                  </dd>
+                </div>
+              </dl>
+            )}
             <p className="mt-4 text-xs leading-5 text-bm-muted">
               Credentials stay in browser memory and are cleared when the tab reloads. Raw tokens are never exposed.
             </p>

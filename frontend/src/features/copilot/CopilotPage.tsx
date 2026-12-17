@@ -10,6 +10,7 @@ import {
   DateRangeSelector,
   EmptyState,
   FilterDropdown,
+  SecondaryButton,
   StatusBadge,
   type DateRangePreset,
 } from '../../components/ui'
@@ -51,17 +52,22 @@ function CopilotPage() {
 
   const [messages, setMessages] = useState<Message[]>([])
   const [question, setQuestion] = useState('')
+  const [lastFailedQuestion, setLastFailedQuestion] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
 
-  async function submitQuestion(rawQuestion: string) {
+  async function submitQuestion(rawQuestion: string, options?: { appendUser?: boolean; forceInsights?: boolean }) {
     const text = rawQuestion.trim()
     if (!text || sending) return
 
+    const appendUser = options?.appendUser ?? true
     const history = messages.slice(-8).map(({ role, content }) => ({ role, content }))
-    setMessages((currentMessages) => [...currentMessages, { role: 'user', content: text }])
-    setQuestion('')
+    if (appendUser) {
+      setMessages((currentMessages) => [...currentMessages, { role: 'user', content: text }])
+      setQuestion('')
+    }
     setError(null)
+    setLastFailedQuestion(null)
     setSending(true)
 
     const payload = {
@@ -73,6 +79,19 @@ function CopilotPage() {
     }
 
     try {
+      if (options?.forceInsights) {
+        const fallback = await askCopilotInsights(restaurant.id, payload)
+        setMessages((currentMessages) => [
+          ...currentMessages,
+          {
+            role: 'assistant',
+            content: fallback.answer,
+            source: fallback.source,
+            deterministicFallback: true,
+          },
+        ])
+        return
+      }
       const response = await askCopilot(restaurant.id, payload)
       setMessages((currentMessages) => [
         ...currentMessages,
@@ -93,10 +112,12 @@ function CopilotPage() {
           ])
           return
         } catch (fallbackError) {
+          setLastFailedQuestion(text)
           setError(getApiErrorMessage(fallbackError))
           return
         }
       }
+      setLastFailedQuestion(text)
       setError(getApiErrorMessage(requestError))
     } finally {
       setSending(false)
@@ -135,6 +156,20 @@ function CopilotPage() {
           ]}
           value={branchFilter}
         />
+        {messages.length > 0 && (
+          <SecondaryButton
+            className="ml-auto min-h-9 px-3 py-1.5 text-xs"
+            disabled={sending}
+            onClick={() => {
+              setMessages([])
+              setError(null)
+              setLastFailedQuestion(null)
+            }}
+            type="button"
+          >
+            Clear chat
+          </SecondaryButton>
+        )}
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -223,9 +258,31 @@ function CopilotPage() {
       </div>
 
       {error && (
-        <p className="rounded-lg bg-red-50 p-4 text-sm text-red-800" role="alert">
-          {error}
-        </p>
+        <div className="space-y-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">
+          <p>{error}</p>
+          {lastFailedQuestion && (
+            <div className="flex flex-wrap gap-2">
+              <SecondaryButton
+                className="min-h-8 border-red-200 bg-white px-3 py-1 text-xs text-red-800 hover:bg-red-100"
+                disabled={sending}
+                onClick={() => void submitQuestion(lastFailedQuestion, { appendUser: false })}
+                type="button"
+              >
+                Retry
+              </SecondaryButton>
+              <SecondaryButton
+                className="min-h-8 border-red-200 bg-white px-3 py-1 text-xs text-slate-800 hover:bg-slate-50"
+                disabled={sending}
+                onClick={() =>
+                  void submitQuestion(lastFailedQuestion, { appendUser: false, forceInsights: true })
+                }
+                type="button"
+              >
+                Use deterministic summary
+              </SecondaryButton>
+            </div>
+          )}
+        </div>
       )}
 
       <form className="flex gap-3" onSubmit={handleSubmit}>

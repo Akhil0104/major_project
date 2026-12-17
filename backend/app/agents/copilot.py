@@ -39,7 +39,15 @@ class LLMProviderNotConfiguredError(Exception):
 
 
 class LLMProviderError(Exception):
-    pass
+    def __init__(
+        self,
+        message: str = "The copilot could not reach its configured LLM provider.",
+        *,
+        status_code: int = 502,
+    ) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.user_detail = message
 
 
 def _format_decimal(value: Decimal) -> str:
@@ -173,9 +181,13 @@ async def _complete_with_provider(
                 "failure_type": "http_error",
             },
         )
-        raise LLMProviderError(
-            "The configured LLM provider could not complete the request."
-        ) from error
+        if status_code == 429:
+            detail = "The configured LLM provider rate limit was exceeded. Please retry shortly."
+            code = 429
+        else:
+            detail = "The copilot could not reach its configured LLM provider."
+            code = 502
+        raise LLMProviderError(detail, status_code=code) from error
     except httpx.TimeoutException as error:
         logger.error(
             "Configured LLM provider request timed out (%s).",
@@ -190,7 +202,8 @@ async def _complete_with_provider(
             },
         )
         raise LLMProviderError(
-            "The configured LLM provider could not complete the request."
+            "The copilot could not reach its configured LLM provider.",
+            status_code=502,
         ) from error
     except httpx.ConnectError as error:
         logger.error(
@@ -206,7 +219,7 @@ async def _complete_with_provider(
             },
         )
         raise LLMProviderError(
-            "The configured LLM provider could not complete the request."
+            "The copilot could not reach its configured LLM provider."
         ) from error
     except httpx.HTTPError as error:
         logger.error(
@@ -222,7 +235,7 @@ async def _complete_with_provider(
             },
         )
         raise LLMProviderError(
-            "The configured LLM provider could not complete the request."
+            "The copilot could not reach its configured LLM provider."
         ) from error
     except (ValueError, KeyError, IndexError, TypeError) as error:
         logger.error(
@@ -238,7 +251,7 @@ async def _complete_with_provider(
             },
         )
         raise LLMProviderError(
-            "The configured LLM provider could not complete the request."
+            "The copilot could not reach its configured LLM provider."
         ) from error
 
 
