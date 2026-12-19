@@ -18,3 +18,19 @@ it('compares month-to-date with the immediately preceding equal-length period', 
     previous: { startDate: '2026-11-16', endDate: '2026-11-30' },
   })
 })
+
+it('supports today, year-to-date, and trailing 12-month presets', () => {
+  const ref = new Date(2026, 11, 15, 12)
+  expect(dashboardDateRanges('today', ref)).toEqual({
+    current: { startDate: '2026-12-15', endDate: '2026-12-15' },
+    previous: { startDate: '2026-12-14', endDate: '2026-12-14' },
+  })
+  expect(dashboardDateRanges('year', ref).current).toEqual({
+    startDate: '2026-01-01',
+    endDate: '2026-12-15',
+  })
+  expect(dashboardDateRanges('365d', ref).current).toEqual({
+    startDate: '2025-12-16',
+    endDate: '2026-12-15',
+  })
+})

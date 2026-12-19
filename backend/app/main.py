@@ -28,6 +28,16 @@ def create_app() -> FastAPI:
         allow_headers=["Authorization", "Content-Type"],
     )
     application.include_router(api_router, prefix=settings.api_prefix)
+
+    @application.get("/", tags=["health"])
+    def root_status() -> dict[str, str]:
+        return {
+            "service": "BizMind API",
+            "status": "ok",
+            "docs": "/docs",
+            "ready": f"{settings.api_prefix}/ready",
+        }
+
     return application
 
 

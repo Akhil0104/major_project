@@ -996,8 +996,11 @@ export function UsersPage() {
 }
 
 export function NotificationsPage() {
-  const { restaurant, branches, selectedBranchId, dateRangePreset } = useWorkspace()
-  const [preset, setPreset] = useState<DateRangePreset>(dateRangePreset)
+  const { restaurant, branches, selectedBranchId, dateRangePreset, setDateRangePreset } =
+    useWorkspace()
+  const [localPreset, setLocalPreset] = useState<DateRangePreset>(dateRangePreset ?? '30d')
+  const preset = setDateRangePreset ? dateRangePreset : localPreset
+  const setPreset = setDateRangePreset ?? setLocalPreset
   const { current } = useMemo(() => dashboardDateRanges(preset), [preset])
 
   const canViewStockAlerts = restaurant.role === 'owner' || restaurant.role === 'manager'

@@ -16,6 +16,7 @@ export type WorkspaceContext = {
   selectBranch: (branchId: string) => void
   refreshBranches: () => Promise<void>
   dateRangePreset: DateRangePreset
+  setDateRangePreset?: (preset: DateRangePreset) => void
 }
 
 export function useWorkspace() {

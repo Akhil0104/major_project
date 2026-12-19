@@ -28,10 +28,21 @@ function shiftUtcDate(value: Date, days: number) {
 
 export function dashboardDateRanges(preset: DateRangePreset, now = new Date()) {
   const end = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  const start =
-    preset === 'month'
-      ? new Date(end.getFullYear(), end.getMonth(), 1)
-      : new Date(end.getFullYear(), end.getMonth(), end.getDate() - (Number.parseInt(preset, 10) - 1))
+  let start: Date
+  if (preset === 'today') {
+    start = new Date(end.getFullYear(), end.getMonth(), end.getDate())
+  } else if (preset === 'month') {
+    start = new Date(end.getFullYear(), end.getMonth(), 1)
+  } else if (preset === 'year') {
+    start = new Date(end.getFullYear(), 0, 1)
+  } else {
+    const days = Number.parseInt(preset, 10)
+    start = new Date(
+      end.getFullYear(),
+      end.getMonth(),
+      end.getDate() - ((Number.isFinite(days) && days > 0 ? days : 30) - 1),
+    )
+  }
 
   const startUtc = new Date(Date.UTC(start.getFullYear(), start.getMonth(), start.getDate()))
   const endUtc = new Date(Date.UTC(end.getFullYear(), end.getMonth(), end.getDate()))

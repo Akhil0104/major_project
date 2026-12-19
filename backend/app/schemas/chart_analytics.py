@@ -27,7 +27,7 @@ class AnalyticsChartsResponse(BaseModel):
     branch_id: UUID | None
     start_date: date
     end_date: date
-    granularity: Literal["daily", "weekly", "monthly"]
+    granularity: Literal["daily", "weekly", "monthly", "yearly"]
     currency: str
     charts: list[StructuredChart]
 
@@ -37,7 +37,7 @@ class AiReportRequest(BaseModel):
     start_date: date
     end_date: date
     branch_id: UUID | None = None
-    granularity: Literal["daily", "weekly", "monthly"] = "daily"
+    granularity: Literal["daily", "weekly", "monthly", "yearly"] = "daily"
 
 
 class AiReportMetric(BaseModel):

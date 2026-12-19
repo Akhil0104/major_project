@@ -36,7 +36,7 @@ services:
       - key: BIZMIND_SMTP_HOST
         sync: false
       - key: BIZMIND_SMTP_PORT
-        value: 587
+        value: "587"
       - key: BIZMIND_SMTP_USERNAME
         sync: false
       - key: BIZMIND_SMTP_PASSWORD

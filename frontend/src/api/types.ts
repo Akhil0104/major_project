@@ -343,7 +343,7 @@ export type ImportBatchRecord = {
   created_at: string
 }
 
-export type AnalyticsGranularity = 'daily' | 'weekly' | 'monthly'
+export type AnalyticsGranularity = 'daily' | 'weekly' | 'monthly' | 'yearly'
 export type SalesReportType =
   | 'daily_summary'
   | 'branch_comparison'

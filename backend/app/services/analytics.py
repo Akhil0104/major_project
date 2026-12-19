@@ -28,7 +28,7 @@ MONEY_QUANT = Decimal("0.0001")
 PCT_QUANT = Decimal("0.01")
 MAX_ANALYTICS_DAYS = 366
 MAX_EXPORT_LINES = 10_000
-VALID_GRANULARITIES = {"daily", "weekly", "monthly"}
+VALID_GRANULARITIES = {"daily", "weekly", "monthly", "yearly"}
 VALID_REPORT_TYPES = {
     "daily_summary",
     "branch_comparison",
@@ -79,6 +79,10 @@ def _bucket_bounds(day: date, granularity: AnalyticsGranularity) -> tuple[date, 
         week_start = day - timedelta(days=day.weekday())
         week_end = week_start + timedelta(days=6)
         return week_start, week_end, f"Week of {week_start.isoformat()}"
+    if granularity == "yearly":
+        year_start = date(day.year, 1, 1)
+        year_end = date(day.year, 12, 31)
+        return year_start, year_end, str(day.year)
     month_start = day.replace(day=1)
     next_month = (month_start + timedelta(days=32)).replace(day=1)
     month_end = next_month - timedelta(days=1)

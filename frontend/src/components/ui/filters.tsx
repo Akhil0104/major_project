@@ -1,13 +1,16 @@
 import { CalendarDays, ChevronDown, Filter } from 'lucide-react'
 import { FormSelect } from './buttons'
 
-export type DateRangePreset = '7d' | '30d' | '90d' | 'month'
+export type DateRangePreset = 'today' | '7d' | 'month' | '30d' | '90d' | 'year' | '365d'
 
 const dateRangeOptions: Array<{ value: DateRangePreset; label: string }> = [
+  { value: 'today', label: 'Today' },
   { value: '7d', label: 'Last 7 days' },
+  { value: 'month', label: 'This month' },
   { value: '30d', label: 'Last 30 days' },
   { value: '90d', label: 'Last 90 days' },
-  { value: 'month', label: 'This month' },
+  { value: 'year', label: 'This year' },
+  { value: '365d', label: 'Last 12 months' },
 ]
 
 export function DateRangeSelector({

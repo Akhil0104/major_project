@@ -1,6 +1,20 @@
 from fastapi.testclient import TestClient
 
 
+def test_root_endpoint_returns_service_status() -> None:
+    from app.main import app
+
+    client = TestClient(app)
+    response = client.get("/")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["service"] == "BizMind API"
+    assert body["status"] == "ok"
+    assert body["docs"] == "/docs"
+    assert body["ready"] == "/api/v1/ready"
+
+
 def test_health_endpoint_returns_api_status() -> None:
     from app.main import app
 

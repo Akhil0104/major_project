@@ -194,7 +194,7 @@ function revenueComparison(
 }
 
 function DashboardPage() {
-  const { restaurant, selectedBranch, dateRangePreset } = useWorkspace()
+  const { restaurant, selectedBranch, dateRangePreset, setDateRangePreset } = useWorkspace()
   const branchId = selectedBranch?.id
   const [refreshVersion, setRefreshVersion] = useState(0)
   const [snapshot, setSnapshot] = useState<{ key: string; data: DashboardSnapshot } | null>(null)
@@ -1021,8 +1021,10 @@ function DashboardPage() {
 
       <Suspense fallback={<ChartSkeleton />}>
         <BiDashboardSection
+          dateRangePreset={dateRangePreset}
           initialBranchId={selectedBranch?.id}
           key={`${restaurant.id}:${selectedBranch?.id ?? 'all'}`}
+          onDateRangePresetChange={setDateRangePreset}
           restaurantId={restaurant.id}
         />
       </Suspense>

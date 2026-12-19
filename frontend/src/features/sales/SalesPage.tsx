@@ -56,14 +56,29 @@ function todayIso() {
 }
 
 function SalesPage({ initialTab = 'transactions' }: SalesPageProps = {}) {
-  const { restaurant, branches, selectedBranchId } = useWorkspace()
+  const {
+    restaurant,
+    branches,
+    selectedBranchId,
+    dateRangePreset,
+    setDateRangePreset,
+  } = useWorkspace()
   const canManage = restaurant.role === 'owner' || restaurant.role === 'manager'
   const [activeTab, setActiveTab] = useState<SalesTab>(
     initialTab === 'import' && !canManage ? 'overview' : initialTab,
   )
 
-  const [preset, setPreset] = useState<DateRangePreset>('30d')
-  const { current } = useMemo(() => dashboardDateRanges(preset), [preset])
+  const [localPreset, setLocalPreset] = useState<DateRangePreset>(dateRangePreset ?? '30d')
+  const preset = setDateRangePreset ? dateRangePreset : localPreset
+  const setPreset = setDateRangePreset ?? setLocalPreset
+  const [useCustomDates, setUseCustomDates] = useState(false)
+  const presetRange = useMemo(() => dashboardDateRanges(preset).current, [preset])
+  const [customStart, setCustomStart] = useState(presetRange.startDate)
+  const [customEnd, setCustomEnd] = useState(presetRange.endDate)
+  const current = useCustomDates
+    ? { startDate: customStart, endDate: customEnd }
+    : presetRange
+  const [breakdownView, setBreakdownView] = useState<'daily' | 'monthly' | 'yearly'>('daily')
 
   const branchScopeKey = `${restaurant.id}:${selectedBranchId}`
   const [branchFilterSelection, setBranchFilterSelection] = useState<{
@@ -131,13 +146,18 @@ function SalesPage({ initialTab = 'transactions' }: SalesPageProps = {}) {
   const refreshData = useCallback(async () => {
     setLoading(true)
     setError(null)
+    if (current.startDate > current.endDate) {
+      setError('Start date must be on or before end date.')
+      setLoading(false)
+      return
+    }
     try {
       const [records, summaryData] = await Promise.all([
         getSales(restaurant.id, {
           start_date: current.startDate,
           end_date: current.endDate,
           branch_id: activeBranchParam,
-          limit: 500,
+          limit: 2000,
         }),
         getSalesSummary(
           restaurant.id,
@@ -150,6 +170,8 @@ function SalesPage({ initialTab = 'transactions' }: SalesPageProps = {}) {
       setSummary(summaryData ?? null)
       setError(null)
     } catch (requestError) {
+      setSalesLines([])
+      setSummary(null)
       setError(getApiErrorMessage(requestError))
     } finally {
       setLoading(false)
@@ -158,12 +180,22 @@ function SalesPage({ initialTab = 'transactions' }: SalesPageProps = {}) {
 
   useEffect(() => {
     let active = true
+    if (current.startDate > current.endDate) {
+      Promise.resolve().then(() => {
+        if (!active) return
+        setError('Start date must be on or before end date.')
+        setLoading(false)
+      })
+      return () => {
+        active = false
+      }
+    }
     Promise.all([
       getSales(restaurant.id, {
         start_date: current.startDate,
         end_date: current.endDate,
         branch_id: activeBranchParam,
-        limit: 500,
+        limit: 2000,
       }),
       getSalesSummary(
         restaurant.id,
@@ -181,6 +213,8 @@ function SalesPage({ initialTab = 'transactions' }: SalesPageProps = {}) {
       })
       .catch((requestError: unknown) => {
         if (active) {
+          setSalesLines([])
+          setSummary(null)
           setError(getApiErrorMessage(requestError))
         }
       })
@@ -368,6 +402,19 @@ function SalesPage({ initialTab = 'transactions' }: SalesPageProps = {}) {
     return Array.from(map.values()).sort((a, b) => b.month.localeCompare(a.month))
   }, [salesLines])
 
+  const yearlyTotals = useMemo(() => {
+    const map = new Map<string, { year: string; revenue: number; units: number; count: number }>()
+    for (const line of salesLines) {
+      const year = line.business_date.slice(0, 4)
+      const curr = map.get(year) ?? { year, revenue: 0, units: 0, count: 0 }
+      curr.revenue += Number(line.total_amount) || 0
+      curr.units += Number(line.quantity) || 0
+      curr.count += 1
+      map.set(year, curr)
+    }
+    return Array.from(map.values()).sort((a, b) => b.year.localeCompare(a.year))
+  }, [salesLines])
+
   const columns: Array<DataTableColumn<SaleRecord>> = [
     {
       key: 'business_date',
@@ -465,10 +512,37 @@ function SalesPage({ initialTab = 'transactions' }: SalesPageProps = {}) {
             <DateRangeSelector
               onChange={(nextPreset) => {
                 setPreset(nextPreset)
+                setUseCustomDates(false)
                 setPage(1)
               }}
               value={preset}
             />
+            <div className="w-36">
+              <FormInput
+                aria-label="Start date"
+                label="From"
+                onChange={(event) => {
+                  setCustomStart(event.target.value)
+                  setUseCustomDates(true)
+                  setPage(1)
+                }}
+                type="date"
+                value={current.startDate}
+              />
+            </div>
+            <div className="w-36">
+              <FormInput
+                aria-label="End date"
+                label="To"
+                onChange={(event) => {
+                  setCustomEnd(event.target.value)
+                  setUseCustomDates(true)
+                  setPage(1)
+                }}
+                type="date"
+                value={current.endDate}
+              />
+            </div>
             <SecondaryButton disabled={loading} onClick={() => void refreshData()}>
               <RefreshCw aria-hidden="true" className={loading ? 'animate-spin' : ''} size={15} />
               {loading ? 'Refreshing...' : 'Refresh'}
@@ -538,55 +612,110 @@ function SalesPage({ initialTab = 'transactions' }: SalesPageProps = {}) {
             </StaggerContainer>
           )}
 
-          {activeTab === 'overview' && (
-            <div className="grid gap-6 lg:grid-cols-2">
-              <section className="rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card">
-                <h2 className="text-base font-semibold text-bm-text">Daily sales breakdown</h2>
-                <p className="mt-1 text-xs text-bm-muted">
-                  Real recorded daily totals for {restaurant.name}.
-                </p>
-                {dailyTotals.length === 0 ? (
-                  <p className="mt-4 text-sm text-bm-muted">No daily sales recorded in this period.</p>
-                ) : (
-                  <ul className="mt-4 divide-y divide-slate-100 text-sm">
-                    {dailyTotals.slice(0, 14).map((row) => (
-                      <li className="flex items-center justify-between py-2.5" key={row.date}>
-                        <span className="font-medium text-bm-text">{row.date}</span>
-                        <span className="text-xs text-bm-muted">
-                          {row.count} lines · {formatDecimal(String(row.units))} units
-                        </span>
-                        <span className="font-semibold text-bm-text">
-                          {formatMoney(restaurant.currency, row.revenue.toFixed(2))}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
+          {error && (
+            <ErrorState message={error} onRetry={handleRetry} title="Could not load sales data" />
+          )}
 
-              <section className="rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card">
-                <h2 className="text-base font-semibold text-bm-text">Monthly sales trends</h2>
-                <p className="mt-1 text-xs text-bm-muted">
-                  Aggregated monthly revenue from PostgreSQL sales lines.
+          {activeTab === 'overview' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs font-medium text-bm-muted">
+                  View breakdown by day, month, or year ({current.startDate} to {current.endDate}).
+                  {summary && salesLines.length < summary.sales_line_count
+                    ? ` Showing latest ${salesLines.length} of ${summary.sales_line_count} sales lines.`
+                    : ''}
                 </p>
-                {monthlyTotals.length === 0 ? (
-                  <p className="mt-4 text-sm text-bm-muted">No monthly sales recorded in this period.</p>
-                ) : (
-                  <ul className="mt-4 divide-y divide-slate-100 text-sm">
-                    {monthlyTotals.map((row) => (
-                      <li className="flex items-center justify-between py-2.5" key={row.month}>
-                        <span className="font-medium text-bm-text">{row.month}</span>
-                        <span className="text-xs text-bm-muted">
-                          {row.count} lines · {formatDecimal(String(row.units))} units
-                        </span>
-                        <span className="font-semibold text-bm-text">
-                          {formatMoney(restaurant.currency, row.revenue.toFixed(2))}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
+                <Tabs
+                  label="Sales breakdown period"
+                  onChange={setBreakdownView}
+                  options={[
+                    { id: 'daily', label: 'Daily' },
+                    { id: 'monthly', label: 'Monthly' },
+                    { id: 'yearly', label: 'Yearly' },
+                  ]}
+                  value={breakdownView}
+                />
+              </div>
+
+              <div className="grid gap-6 lg:grid-cols-2">
+                {breakdownView === 'daily' && (
+                  <section className="rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card lg:col-span-2">
+                    <h2 className="text-base font-semibold text-bm-text">Daily sales breakdown</h2>
+                    <p className="mt-1 text-xs text-bm-muted">
+                      Real recorded daily totals for {restaurant.name}.
+                    </p>
+                    {dailyTotals.length === 0 ? (
+                      <p className="mt-4 text-sm text-bm-muted">No daily sales recorded in this period.</p>
+                    ) : (
+                      <ul className="mt-4 divide-y divide-slate-100 text-sm">
+                        {dailyTotals.slice(0, 31).map((row) => (
+                          <li className="flex items-center justify-between py-2.5" key={row.date}>
+                            <span className="font-medium text-bm-text">{row.date}</span>
+                            <span className="text-xs text-bm-muted">
+                              {row.count} lines · {formatDecimal(String(row.units))} units
+                            </span>
+                            <span className="font-semibold text-bm-text">
+                              {formatMoney(restaurant.currency, row.revenue.toFixed(2))}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
                 )}
-              </section>
+
+                {breakdownView === 'monthly' && (
+                  <section className="rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card lg:col-span-2">
+                    <h2 className="text-base font-semibold text-bm-text">Monthly sales trends</h2>
+                    <p className="mt-1 text-xs text-bm-muted">
+                      Aggregated monthly revenue from PostgreSQL sales lines.
+                    </p>
+                    {monthlyTotals.length === 0 ? (
+                      <p className="mt-4 text-sm text-bm-muted">No monthly sales recorded in this period.</p>
+                    ) : (
+                      <ul className="mt-4 divide-y divide-slate-100 text-sm">
+                        {monthlyTotals.map((row) => (
+                          <li className="flex items-center justify-between py-2.5" key={row.month}>
+                            <span className="font-medium text-bm-text">{row.month}</span>
+                            <span className="text-xs text-bm-muted">
+                              {row.count} lines · {formatDecimal(String(row.units))} units
+                            </span>
+                            <span className="font-semibold text-bm-text">
+                              {formatMoney(restaurant.currency, row.revenue.toFixed(2))}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                )}
+
+                {breakdownView === 'yearly' && (
+                  <section className="rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card lg:col-span-2">
+                    <h2 className="text-base font-semibold text-bm-text">Yearly sales summary</h2>
+                    <p className="mt-1 text-xs text-bm-muted">
+                      Aggregated yearly revenue from PostgreSQL sales lines.
+                    </p>
+                    {yearlyTotals.length === 0 ? (
+                      <p className="mt-4 text-sm text-bm-muted">No yearly sales recorded in this period.</p>
+                    ) : (
+                      <ul className="mt-4 divide-y divide-slate-100 text-sm">
+                        {yearlyTotals.map((row) => (
+                          <li className="flex items-center justify-between py-2.5" key={row.year}>
+                            <span className="font-medium text-bm-text">{row.year}</span>
+                            <span className="text-xs text-bm-muted">
+                              {row.count} lines · {formatDecimal(String(row.units))} units
+                            </span>
+                            <span className="font-semibold text-bm-text">
+                              {formatMoney(restaurant.currency, row.revenue.toFixed(2))}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                )}
+              </div>
             </div>
           )}
 
@@ -694,9 +823,7 @@ function SalesPage({ initialTab = 'transactions' }: SalesPageProps = {}) {
 
         {loading && salesLines.length === 0 ? (
           <TableSkeleton columns={6} label="Loading sales history..." rows={5} />
-        ) : error ? (
-          <ErrorState message={error} onRetry={handleRetry} title="Could not load sales lines" />
-        ) : salesLines.length === 0 ? (
+        ) : error ? null : salesLines.length === 0 ? (
           <EmptyState
             action={
               <Link

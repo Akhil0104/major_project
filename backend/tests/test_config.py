@@ -150,6 +150,31 @@ def test_cors_origins_accepts_comma_separated_and_json_strings() -> None:
     assert json_array.cors_origins == ["https://app.example.com"]
 
 
+@pytest.mark.parametrize(
+    ("raw_value", "expected"),
+    [
+        ("https://app.example.com", ["https://app.example.com"]),
+        (
+            "https://app.example.com, https://admin.example.com",
+            ["https://app.example.com", "https://admin.example.com"],
+        ),
+        ('["https://app.example.com"]', ["https://app.example.com"]),
+    ],
+)
+def test_cors_origins_env_var_accepts_plain_csv_and_json(
+    monkeypatch: pytest.MonkeyPatch,
+    raw_value: str,
+    expected: list[str],
+) -> None:
+    monkeypatch.setenv("BIZMIND_ENVIRONMENT", "production")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@db.example/bizmind")
+    monkeypatch.setenv("BIZMIND_JWT_SECRET", "a" * 32)
+    monkeypatch.setenv("BIZMIND_CORS_ORIGINS", raw_value)
+
+    settings = Settings(_env_file=None)
+    assert settings.cors_origins == expected
+
+
 def test_production_rejects_local_ollama_as_configured_llm_provider() -> None:
     local_in_prod = Settings(
         _env_file=None,

@@ -55,7 +55,7 @@ export type AnalyticsChartsResponse = {
   branch_id: string | null
   start_date: string
   end_date: string
-  granularity: 'daily' | 'weekly' | 'monthly'
+  granularity: 'daily' | 'weekly' | 'monthly' | 'yearly'
   currency: string
   charts: StructuredChart[]
 }
@@ -142,7 +142,7 @@ export async function getAnalyticsCharts(
     start_date: string
     end_date: string
     branch_id?: string
-    granularity?: 'daily' | 'weekly' | 'monthly'
+    granularity?: 'daily' | 'weekly' | 'monthly' | 'yearly'
   },
 ) {
   const response = await apiClient.get<AnalyticsChartsResponse>(
@@ -159,7 +159,7 @@ export async function generateAiReport(
     start_date: string
     end_date: string
     branch_id?: string
-    granularity?: 'daily' | 'weekly' | 'monthly'
+    granularity?: 'daily' | 'weekly' | 'monthly' | 'yearly'
   },
 ) {
   const response = await apiClient.post<AiReportResponse>(
@@ -176,7 +176,7 @@ export async function exportAiReportXlsx(
     start_date: string
     end_date: string
     branch_id?: string
-    granularity?: 'daily' | 'weekly' | 'monthly'
+    granularity?: 'daily' | 'weekly' | 'monthly' | 'yearly'
   },
 ) {
   const response = await apiClient.post<Blob>(

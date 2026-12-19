@@ -126,3 +126,32 @@ it('supports editing and voiding eligible sales while protecting order-settled s
     expect(mockVoidSale).toHaveBeenCalledWith('rest-1', 'sale-1', undefined)
   })
 })
+
+it('refreshes sales data when switching day, month, and year presets', async () => {
+  const user = userEvent.setup()
+  render(
+    <MemoryRouter>
+      <SalesPage initialTab="overview" />
+    </MemoryRouter>,
+  )
+
+  expect(await screen.findByText('Daily sales breakdown')).toBeTruthy()
+  mockGetSales.mockClear()
+
+  await user.selectOptions(screen.getByLabelText('Date range'), 'today')
+  await waitFor(() => {
+    expect(mockGetSales).toHaveBeenCalled()
+  })
+  const todayCall = mockGetSales.mock.calls[mockGetSales.mock.calls.length - 1][1]
+  expect(todayCall?.start_date).toBe(todayCall?.end_date)
+  expect(todayCall?.limit).toBe(2000)
+
+  await user.selectOptions(screen.getByLabelText('Date range'), 'year')
+  await waitFor(() => {
+    const yearCall = mockGetSales.mock.calls[mockGetSales.mock.calls.length - 1][1]
+    expect(yearCall?.start_date?.endsWith('-01-01')).toBe(true)
+  })
+
+  await user.click(screen.getByRole('tab', { name: 'Yearly' }))
+  expect(await screen.findByText('Yearly sales summary')).toBeTruthy()
+})

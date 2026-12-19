@@ -107,7 +107,7 @@ def list_sales(
     end_date: date | None = None,
     branch_id: UUID | None = None,
     search: str | None = None,
-    limit: int = Query(default=100, ge=1, le=500),
+    limit: int = Query(default=100, ge=1, le=2000),
 ) -> SaleListResponse:
     require_restaurant_membership(session, current_user.id, restaurant_id)
     if start_date is not None and end_date is not None and start_date > end_date:

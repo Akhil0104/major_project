@@ -1,9 +1,10 @@
 import json
 from functools import lru_cache
+from typing import Annotated
 from urllib.parse import urlsplit
 
 from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
 
@@ -11,7 +12,7 @@ from sqlalchemy.exc import ArgumentError
 class Settings(BaseSettings):
     environment: str = "development"
     api_prefix: str = "/api/v1"
-    cors_origins: list[str] = ["http://localhost:5173"]
+    cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
     database_url: SecretStr | None = Field(default=None, validation_alias="DATABASE_URL")
     jwt_secret: SecretStr | None = None
     access_token_minutes: int = Field(default=20, ge=1, le=1440)

@@ -16,7 +16,7 @@ import type {
   WasteSummary,
 } from '../../api/types'
 import { formatMoney } from '../menu/menuEngineering'
-import { recentDateRange } from '../shared/dateRange'
+import { dashboardDateRanges } from '../shared/dateRange'
 import { useWorkspace } from '../workspace/useWorkspace'
 
 function today() {
@@ -24,7 +24,7 @@ function today() {
 }
 
 function WastePage() {
-  const { restaurant, branches, selectedBranchId } = useWorkspace()
+  const { restaurant, branches, selectedBranchId, dateRangePreset } = useWorkspace()
   const canManage = restaurant.role === 'owner' || restaurant.role === 'manager'
   const activeBranches = useMemo(
     () => branches.filter((branch) => branch.is_active),
@@ -59,7 +59,10 @@ function WastePage() {
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
   const [saving, setSaving] = useState(false)
-  const { startDate, endDate } = recentDateRange(30)
+  const { startDate, endDate } = useMemo(
+    () => dashboardDateRanges(dateRangePreset ?? '30d').current,
+    [dateRangePreset],
+  )
 
   const refreshSummary = useCallback(async () => {
     const [sumData, recList] = await Promise.all([

@@ -598,4 +598,45 @@ def test_sales_analytics_granularities_branch_comparison_and_rankings(
     )
 
 
+def test_sales_yearly_granularity_and_expanded_limit(client: TestClient) -> None:
+    token, rest_id = create_restaurant(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    assert (
+        client.post(
+            f"/api/v1/restaurants/{rest_id}/sales",
+            headers=headers,
+            json={
+                "business_date": "2026-11-15",
+                "item_name": "Biryani",
+                "quantity": "2",
+                "unit_price": "250.00",
+            },
+        ).status_code
+        == 201
+    )
+
+    sales_res = client.get(
+        f"/api/v1/restaurants/{rest_id}/sales",
+        headers=headers,
+        params={"start_date": "2026-01-01", "end_date": "2026-12-31", "limit": 2000},
+    )
+    assert sales_res.status_code == 200
+    assert len(sales_res.json()["items"]) == 1
+
+    yearly_res = client.get(
+        f"/api/v1/restaurants/{rest_id}/sales/analytics",
+        headers=headers,
+        params={
+            "start_date": "2026-01-01",
+            "end_date": "2026-12-31",
+            "granularity": "yearly",
+        },
+    )
+    assert yearly_res.status_code == 200
+    series = yearly_res.json()["time_series"]
+    assert len(series) == 1
+    assert series[0]["label"] == "2026"
+    assert Decimal(series[0]["revenue"]) == Decimal("500.0000")
+
+
 

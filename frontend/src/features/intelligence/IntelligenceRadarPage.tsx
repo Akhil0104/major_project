@@ -64,10 +64,13 @@ function mapAnomalySeverity(sev: BusinessAnomalyItem['severity']): SignalSeverit
 }
 
 function IntelligenceRadarPage() {
-  const { restaurant, branches, selectedBranchId, dateRangePreset } = useWorkspace()
+  const { restaurant, branches, selectedBranchId, dateRangePreset, setDateRangePreset } =
+    useWorkspace()
   const canManage = restaurant.role === 'owner' || restaurant.role === 'manager'
 
-  const [preset, setPreset] = useState<DateRangePreset>(dateRangePreset)
+  const [localPreset, setLocalPreset] = useState<DateRangePreset>(dateRangePreset ?? '30d')
+  const preset = setDateRangePreset ? dateRangePreset : localPreset
+  const setPreset = setDateRangePreset ?? setLocalPreset
   const { current } = useMemo(() => dashboardDateRanges(preset), [preset])
 
   const branchScopeKey = `${restaurant.id}:${selectedBranchId}`

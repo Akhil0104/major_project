@@ -363,6 +363,7 @@ function Workspace() {
                     selectBranch: handleSelectBranch,
                     refreshBranches,
                     dateRangePreset,
+                    setDateRangePreset,
                   } satisfies WorkspaceContext}
                 />
               </Suspense>

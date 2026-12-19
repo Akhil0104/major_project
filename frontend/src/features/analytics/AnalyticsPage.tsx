@@ -75,10 +75,13 @@ function sourceLabel(source: 'order' | 'import' | 'manual') {
 }
 
 function AnalyticsPage({ initialTab = 'overview' }: { initialTab?: AnalyticsTab } = {}) {
-  const { restaurant, branches, selectedBranchId, dateRangePreset } = useWorkspace()
+  const { restaurant, branches, selectedBranchId, dateRangePreset, setDateRangePreset } =
+    useWorkspace()
   const [activeTab, setActiveTab] = useState<AnalyticsTab>(initialTab)
 
-  const [preset, setPreset] = useState<DateRangePreset>(dateRangePreset)
+  const [localPreset, setLocalPreset] = useState<DateRangePreset>(dateRangePreset ?? '30d')
+  const preset = setDateRangePreset ? dateRangePreset : localPreset
+  const setPreset = setDateRangePreset ?? setLocalPreset
   const [useCustomDates, setUseCustomDates] = useState(false)
   const presetRange = useMemo(() => dashboardDateRanges(preset).current, [preset])
   const [customStart, setCustomStart] = useState(presetRange.startDate)
@@ -257,6 +260,7 @@ function AnalyticsPage({ initialTab = 'overview' }: { initialTab?: AnalyticsTab 
               { value: 'daily', label: 'Daily' },
               { value: 'weekly', label: 'Weekly' },
               { value: 'monthly', label: 'Monthly' },
+              { value: 'yearly', label: 'Yearly' },
             ]}
             value={granularity}
           />

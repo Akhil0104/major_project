@@ -108,7 +108,7 @@ class SalesSummaryResponse(BaseModel):
     latest_business_date: date | None
 
 
-AnalyticsGranularity = Literal["daily", "weekly", "monthly"]
+AnalyticsGranularity = Literal["daily", "weekly", "monthly", "yearly"]
 SalesReportType = Literal[
     "daily_summary",
     "branch_comparison",

@@ -28,8 +28,10 @@ import {
 import { getApiErrorMessage } from '../../../api/client'
 import { ChartSkeleton } from '../../../components/Skeletons'
 import { EmptyState, ErrorState, SecondaryButton, StatCard, StatusBadge } from '../../../components/ui'
+import type { DateRangePreset } from '../../../components/ui/filters'
+import { dashboardDateRanges } from '../../shared/dateRange'
 
-type DatePreset = 'today' | '7d' | '30d' | '90d' | 'custom'
+type DatePreset = DateRangePreset | 'custom'
 
 const PALETTE = ['#2563eb', '#0d9488', '#d97706', '#7c3aed', '#e11d48', '#475569']
 const QUADRANT_COLORS: Record<string, string> = {
@@ -76,13 +78,23 @@ function ChartCard({
 export default function BiDashboardSection({
   restaurantId,
   initialBranchId,
+  dateRangePreset,
+  onDateRangePresetChange,
 }: {
   restaurantId: string
   initialBranchId?: string | null
+  dateRangePreset?: DateRangePreset
+  onDateRangePresetChange?: (next: DateRangePreset) => void
 }) {
-  const [preset, setPreset] = useState<DatePreset>('30d')
-  const [startDate, setStartDate] = useState(() => isoDaysAgo(29))
-  const [endDate, setEndDate] = useState(() => isoDaysAgo(0))
+  const [localPreset, setLocalPreset] = useState<DateRangePreset>(dateRangePreset ?? '30d')
+  const [isCustomRange, setIsCustomRange] = useState(false)
+  const activePreset: DateRangePreset = onDateRangePresetChange && dateRangePreset ? dateRangePreset : localPreset
+  const preset: DatePreset = isCustomRange ? 'custom' : activePreset
+  const presetRange = dashboardDateRanges(activePreset).current
+  const [customStartDate, setCustomStartDate] = useState(() => isoDaysAgo(29))
+  const [customEndDate, setCustomEndDate] = useState(() => isoDaysAgo(0))
+  const startDate = isCustomRange ? customStartDate : presetRange.startDate
+  const endDate = isCustomRange ? customEndDate : presetRange.endDate
   const [granularity, setGranularity] = useState<BiGranularity>('daily')
   const [scopeSelection, setScopeSelection] = useState<{
     scopeKey: string
@@ -109,20 +121,17 @@ export default function BiDashboardSection({
   const [error, setError] = useState<string | null>(null)
 
   function handlePresetChange(next: DatePreset) {
-    setPreset(next)
-    if (next === 'today') {
-      const today = isoDaysAgo(0)
-      setStartDate(today)
-      setEndDate(today)
-    } else if (next === '7d') {
-      setStartDate(isoDaysAgo(6))
-      setEndDate(isoDaysAgo(0))
-    } else if (next === '30d') {
-      setStartDate(isoDaysAgo(29))
-      setEndDate(isoDaysAgo(0))
-    } else if (next === '90d') {
-      setStartDate(isoDaysAgo(89))
-      setEndDate(isoDaysAgo(0))
+    if (next === 'custom') {
+      setCustomStartDate(presetRange.startDate)
+      setCustomEndDate(presetRange.endDate)
+      setIsCustomRange(true)
+      return
+    }
+    setIsCustomRange(false)
+    if (onDateRangePresetChange) {
+      onDateRangePresetChange(next)
+    } else {
+      setLocalPreset(next)
     }
   }
 
@@ -208,8 +217,11 @@ export default function BiDashboardSection({
             >
               <option value="today">Today</option>
               <option value="7d">Last 7 days</option>
+              <option value="month">This month</option>
               <option value="30d">Last 30 days</option>
               <option value="90d">Last 90 days</option>
+              <option value="year">This year</option>
+              <option value="365d">Last 12 months</option>
               <option value="custom">Custom range</option>
             </select>
           </label>
@@ -221,9 +233,9 @@ export default function BiDashboardSection({
                 <input
                   aria-label="Start date"
                   className="mt-1 w-full rounded-xl border border-bm-border px-3 py-2 text-sm text-bm-text"
-                  onChange={(e) => setStartDate(e.target.value)}
+                  onChange={(e) => setCustomStartDate(e.target.value)}
                   type="date"
-                  value={startDate}
+                  value={customStartDate}
                 />
               </label>
               <label className="text-xs font-medium text-bm-muted">
@@ -231,9 +243,9 @@ export default function BiDashboardSection({
                 <input
                   aria-label="End date"
                   className="mt-1 w-full rounded-xl border border-bm-border px-3 py-2 text-sm text-bm-text"
-                  onChange={(e) => setEndDate(e.target.value)}
+                  onChange={(e) => setCustomEndDate(e.target.value)}
                   type="date"
-                  value={endDate}
+                  value={customEndDate}
                 />
               </label>
             </>

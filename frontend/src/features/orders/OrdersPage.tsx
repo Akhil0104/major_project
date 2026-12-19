@@ -72,10 +72,13 @@ function orderStatusBadge(status: Order['status']) {
 }
 
 function OrdersPage() {
-  const { restaurant, branches, selectedBranchId } = useWorkspace()
+  const { restaurant, branches, selectedBranchId, dateRangePreset, setDateRangePreset } =
+    useWorkspace()
   const canManage = restaurant.role === 'owner' || restaurant.role === 'manager'
 
-  const [preset, setPreset] = useState<DateRangePreset>('30d')
+  const [localPreset, setLocalPreset] = useState<DateRangePreset>(dateRangePreset ?? '30d')
+  const preset = setDateRangePreset ? dateRangePreset : localPreset
+  const setPreset = setDateRangePreset ?? setLocalPreset
   const { current } = useMemo(() => dashboardDateRanges(preset), [preset])
 
   const [orders, setOrders] = useState<Order[]>([])

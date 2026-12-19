@@ -124,7 +124,7 @@ export function AiBusinessReportSection({
   branchId?: string
   startDate: string
   endDate: string
-  granularity: 'daily' | 'weekly' | 'monthly'
+  granularity: 'daily' | 'weekly' | 'monthly' | 'yearly'
 }) {
   const [charts, setCharts] = useState<StructuredChart[]>([])
   const [question, setQuestion] = useState('What actions could improve profitability?')

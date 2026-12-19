@@ -60,8 +60,11 @@ const ENGINEERING_QUADRANTS: MenuEngineeringQuadrant[] = [
 ]
 
 function MenuProfitabilityPage({ embedded = false }: { embedded?: boolean } = {}) {
-  const { restaurant, branches, selectedBranchId, dateRangePreset } = useWorkspace()
-  const [preset, setPreset] = useState<DateRangePreset>(dateRangePreset)
+  const { restaurant, branches, selectedBranchId, dateRangePreset, setDateRangePreset } =
+    useWorkspace()
+  const [localPreset, setLocalPreset] = useState<DateRangePreset>(dateRangePreset ?? '30d')
+  const preset = setDateRangePreset ? dateRangePreset : localPreset
+  const setPreset = setDateRangePreset ?? setLocalPreset
   const { current } = useMemo(() => dashboardDateRanges(preset), [preset])
 
   const branchScopeKey = `${restaurant.id}:${selectedBranchId ?? ''}`

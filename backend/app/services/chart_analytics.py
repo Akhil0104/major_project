@@ -26,7 +26,7 @@ def build_analytics_charts(
     end_date: date,
     *,
     branch_id: UUID | None = None,
-    granularity: Literal["daily", "weekly", "monthly"] = "daily",
+    granularity: Literal["daily", "weekly", "monthly", "yearly"] = "daily",
 ) -> AnalyticsChartsResponse:
     """Build deterministic structured charts from verified PostgreSQL operational tables."""
     if branch_id is not None:

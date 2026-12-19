@@ -26,7 +26,7 @@ def get_analytics_charts(
     current_user: CurrentUser,
     session: DatabaseSession,
     branch_id: UUID | None = None,
-    granularity: Literal["daily", "weekly", "monthly"] = "daily",
+    granularity: Literal["daily", "weekly", "monthly", "yearly"] = "daily",
 ) -> AnalyticsChartsResponse:
     require_restaurant_membership(session, current_user.id, restaurant_id)
     return build_analytics_charts(
