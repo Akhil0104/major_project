@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 import re
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from fastapi import HTTPException, status
+from fastapi import BackgroundTasks, HTTPException, status
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
@@ -19,12 +20,22 @@ from app.db.session import commit_session
 from app.services.auth import hash_password, revoke_all_user_refresh_tokens, verify_password
 from app.services.email import (
     EmailDeliveryError,
+    EmailPayload,
     build_email_verification_message,
     build_password_changed_notification,
     build_password_reset_message,
     build_two_factor_login_message,
     deliver_email,
 )
+
+logger = logging.getLogger("bizmind.auth_otp")
+
+
+def _deliver_email_in_background(settings: Settings, payload: EmailPayload) -> None:
+    try:
+        deliver_email(settings, payload)
+    except EmailDeliveryError:
+        logger.warning("Background OTP email delivery failed.")
 
 GENERIC_RECOVERY_MESSAGE = (
     "If an eligible account is associated with that email address, "
@@ -233,6 +244,7 @@ def start_password_reset(
     session: Session,
     settings: Settings,
     raw_email: str,
+    background_tasks: BackgroundTasks | None = None,
 ) -> str:
     if not settings.is_smtp_configured:
         raise HTTPException(
@@ -276,11 +288,14 @@ def start_password_reset(
     )
     session.add(challenge)
 
+    payload = build_password_reset_message(user.email, code, settings.otp_expiry_minutes)
+    if background_tasks is not None:
+        commit_session(session)
+        background_tasks.add_task(_deliver_email_in_background, settings, payload)
+        return GENERIC_RECOVERY_MESSAGE
+
     try:
-        deliver_email(
-            settings,
-            build_password_reset_message(user.email, code, settings.otp_expiry_minutes),
-        )
+        deliver_email(settings, payload)
     except EmailDeliveryError as exc:
         session.rollback()
         raise HTTPException(
@@ -391,6 +406,7 @@ def start_two_factor_login_challenge(
     session: Session,
     settings: Settings,
     user: User,
+    background_tasks: BackgroundTasks | None = None,
 ) -> tuple[str, int, Literal["email", "recovery_code_only"]]:
     now = datetime.now(UTC)
     email_norm = user.email.strip().lower()
@@ -415,12 +431,16 @@ def start_two_factor_login_challenge(
     )
     session.add(challenge)
 
+    payload = build_two_factor_login_message(user.email, code, settings.otp_expiry_minutes)
     delivery_channel: Literal["email", "recovery_code_only"] = "email"
+
+    if background_tasks is not None and settings.is_smtp_configured:
+        commit_session(session)
+        background_tasks.add_task(_deliver_email_in_background, settings, payload)
+        return challenge_token, expires_in, delivery_channel
+
     try:
-        deliver_email(
-            settings,
-            build_two_factor_login_message(user.email, code, settings.otp_expiry_minutes),
-        )
+        deliver_email(settings, payload)
     except EmailDeliveryError as exc:
         has_recovery_code = (
             session.scalar(
@@ -551,6 +571,7 @@ def resend_two_factor_login_challenge(
     session: Session,
     settings: Settings,
     challenge_token: str,
+    background_tasks: BackgroundTasks | None = None,
 ) -> tuple[User, str, int, Literal["email", "recovery_code_only"]]:
     now = datetime.now(UTC)
     token_hash = hash_challenge_secret(settings, challenge_token.strip())
@@ -585,7 +606,9 @@ def resend_two_factor_login_challenge(
         now=now,
         raise_on_limit=True,
     )
-    new_token, expires_in, channel = start_two_factor_login_challenge(session, settings, user)
+    new_token, expires_in, channel = start_two_factor_login_challenge(
+        session, settings, user, background_tasks=background_tasks
+    )
     return user, new_token, expires_in, channel
 
 

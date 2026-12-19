@@ -1,7 +1,7 @@
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
@@ -121,6 +121,7 @@ def register(
     credentials: Credentials,
     request: Request,
     response: Response,
+    background_tasks: BackgroundTasks,
     session: DatabaseSession,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> TokenResponse | TwoFactorChallengeResponse:
@@ -164,7 +165,7 @@ def register(
     if enable_auto_2fa:
         try:
             challenge_token, expires_in, delivery_channel = start_two_factor_login_challenge(
-                session, settings, user
+                session, settings, user, background_tasks=background_tasks
             )
         except HTTPException:
             # Clean up the unverified account if the initial verification OTP could not be delivered
@@ -192,6 +193,7 @@ def login(
     credentials: Credentials,
     request: Request,
     response: Response,
+    background_tasks: BackgroundTasks,
     session: DatabaseSession,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> TokenResponse | TwoFactorChallengeResponse:
@@ -223,7 +225,7 @@ def login(
         session.refresh(user)
     if user.two_factor_enabled:
         challenge_token, expires_in, delivery_channel = start_two_factor_login_challenge(
-            session, settings, user
+            session, settings, user, background_tasks=background_tasks
         )
         return TwoFactorChallengeResponse(
             challenge_token=challenge_token,
@@ -329,11 +331,14 @@ def verify_verification(
 @router.post("/password-reset/request", response_model=MessageResponse)
 def request_password_reset(
     payload: PasswordResetRequest,
+    background_tasks: BackgroundTasks,
     session: DatabaseSession,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> MessageResponse:
     ensure_auth_configured(settings)
-    detail = start_password_reset(session, settings, str(payload.email))
+    detail = start_password_reset(
+        session, settings, str(payload.email), background_tasks=background_tasks
+    )
     return MessageResponse(detail=detail)
 
 
@@ -390,12 +395,13 @@ def verify_two_factor_login(
 @router.post("/two-factor/resend", response_model=TwoFactorChallengeResponse)
 def resend_two_factor_login(
     payload: TwoFactorResendRequest,
+    background_tasks: BackgroundTasks,
     session: DatabaseSession,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> TwoFactorChallengeResponse:
     ensure_auth_configured(settings)
     user, challenge_token, expires_in, delivery_channel = resend_two_factor_login_challenge(
-        session, settings, payload.challenge_token
+        session, settings, payload.challenge_token, background_tasks=background_tasks
     )
     return TwoFactorChallengeResponse(
         challenge_token=challenge_token,

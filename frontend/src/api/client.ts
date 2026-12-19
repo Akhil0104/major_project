@@ -21,7 +21,7 @@ export function resolveApiBaseUrl(rawValue?: string): string {
 
 export const apiClient = axios.create({
   baseURL: resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL),
-  timeout: 15_000,
+  timeout: 60_000,
   withCredentials: true,
 })
 
@@ -109,6 +109,9 @@ export function getApiErrorMessage(error: unknown): string {
         .join(' ')
     }
     if (!error.response) {
+      if (error.code === 'ECONNABORTED') {
+        return 'The request timed out. The server may still be waking up or sending your email—please wait a moment and try again.'
+      }
       return 'Could not reach BizMind. Check that the API is running and try again.'
     }
     const status = error.response.status
