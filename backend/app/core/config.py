@@ -12,7 +12,10 @@ from sqlalchemy.exc import ArgumentError
 class Settings(BaseSettings):
     environment: str = "development"
     api_prefix: str = "/api/v1"
-    cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
+    cors_origins: Annotated[list[str], NoDecode] = [
+        "http://localhost:5173",
+        "https://bizmind-web.onrender.com",
+    ]
     database_url: SecretStr | None = Field(default=None, validation_alias="DATABASE_URL")
     jwt_secret: SecretStr | None = None
     access_token_minutes: int = Field(default=20, ge=1, le=1440)

@@ -175,6 +175,16 @@ def test_cors_origins_env_var_accepts_plain_csv_and_json(
     assert settings.cors_origins == expected
 
 
+def test_default_cors_origins_include_local_and_deployed_web_frontend(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("BIZMIND_CORS_ORIGINS", raising=False)
+    settings = Settings(_env_file=None)
+    assert "http://localhost:5173" in settings.cors_origins
+    assert "https://bizmind-web.onrender.com" in settings.cors_origins
+    assert "*" not in settings.cors_origins
+
+
 def test_production_rejects_local_ollama_as_configured_llm_provider() -> None:
     local_in_prod = Settings(
         _env_file=None,
