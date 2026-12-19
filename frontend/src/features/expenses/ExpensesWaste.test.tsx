@@ -243,7 +243,7 @@ it('renders ExpensesPage KPIs, category breakdown, records expense, and voids ex
   })
 })
 
-it('renders ExpensesPage error, empty, and blocks analyst role on /expenses', async () => {
+it('renders ExpensesPage error, empty, and analyst read-only states', async () => {
   renderRoute('/expenses')
   expect(await screen.findByRole('heading', { name: 'Operational expenses' })).toBeTruthy()
   expect(await screen.findAllByText('USD 120.00')).toBeTruthy()
@@ -259,7 +259,8 @@ it('renders ExpensesPage error, empty, and blocks analyst role on /expenses', as
   cleanup()
   vi.mocked(getRestaurants).mockResolvedValue([analystRestaurant])
   renderRoute('/expenses')
-  expect(await screen.findByText('You do not have permission to view this page')).toBeTruthy()
+  expect(await screen.findByText(/Read-only access: your role can inspect expense records/i)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Record expense' })).toBeNull()
 })
 
 it('renders branch-aware WastePage with ingredient linking and waste history', async () => {

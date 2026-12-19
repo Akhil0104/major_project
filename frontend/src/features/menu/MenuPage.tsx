@@ -516,7 +516,7 @@ function MenuPage() {
       </section>
 
       <section className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="bm-operation-toolbar flex flex-wrap items-end justify-between gap-3 p-4">
           <div className="w-full sm:max-w-xs">
             <SearchBar
               label="Search menu items"

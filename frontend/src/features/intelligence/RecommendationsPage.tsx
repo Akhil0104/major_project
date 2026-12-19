@@ -16,6 +16,7 @@ import {
 } from '../../components/ui'
 import { TableSkeleton } from '../../components/Skeletons'
 import { dashboardDateRanges } from '../shared/dateRange'
+import { isRouteAllowedForRole } from '../workspace/roleAccess'
 import { useWorkspace } from '../workspace/useWorkspace'
 
 function priorityTone(priority: ActionRecommendation['priority']) {
@@ -29,12 +30,13 @@ function RecommendationsPage() {
   const [preset, setPreset] = useState<DateRangePreset>(dateRangePreset)
   const { current } = useMemo(() => dashboardDateRanges(preset), [preset])
 
+  const branchScopeKey = `${restaurant.id}:${selectedBranchId}`
   const [branchSelection, setBranchSelection] = useState<{ syncKey: string; value: string }>({
-    syncKey: selectedBranchId,
+    syncKey: branchScopeKey,
     value: selectedBranchId || 'all',
   })
   const branchFilter =
-    branchSelection.syncKey === selectedBranchId
+    branchSelection.syncKey === branchScopeKey
       ? branchSelection.value
       : selectedBranchId || 'all'
   const activeBranchParam = branchFilter !== 'all' ? branchFilter : undefined
@@ -115,7 +117,7 @@ function RecommendationsPage() {
             <DateRangeSelector onChange={setPreset} value={preset} />
             <FilterDropdown
               label="Branch"
-              onChange={(value) => setBranchSelection({ syncKey: selectedBranchId, value })}
+              onChange={(value) => setBranchSelection({ syncKey: branchScopeKey, value })}
               options={[
                 { value: 'all', label: 'All branches' },
                 ...branches.map((branch) => ({
@@ -164,9 +166,13 @@ function RecommendationsPage() {
                     <p className="mt-1 text-sm text-bm-muted">{rec.rationale}</p>
                     <p className="mt-1 text-xs font-medium text-bm-text">{rec.evidence}</p>
                   </div>
-                  <Link to={rec.target_route}>
-                    <SecondaryButton type="button">{rec.target_label}</SecondaryButton>
-                  </Link>
+                  {isRouteAllowedForRole(rec.target_route, restaurant.role) ? (
+                    <Link to={rec.target_route}>
+                      <SecondaryButton type="button">{rec.target_label}</SecondaryButton>
+                    </Link>
+                  ) : (
+                    <StatusBadge tone="neutral">Read-only role</StatusBadge>
+                  )}
                 </article>
               ))}
             </div>

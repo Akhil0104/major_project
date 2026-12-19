@@ -11,3 +11,5 @@ export {
 export { DateRangeSelector, FilterDropdown, type DateRangePreset } from './filters'
 export { Breadcrumbs, PageHeader, type BreadcrumbItem } from './navigation'
 export { ConfirmationDialog, Modal } from './overlays'
+export { MetricGrid, PageCard, RoleBanner, Toolbar } from './surface'
+export { Tabs, type TabOption } from './tabs'

@@ -16,11 +16,12 @@ class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
-    email: EmailStr
+    email: str
     full_name: str | None = None
     phone: str | None = None
     email_verified: bool = False
     two_factor_enabled: bool = False
+    smtp_configured: bool = False
 
 
 class ProfileUpdateRequest(UpdateSchema):
@@ -64,7 +65,7 @@ class UserUpdate(UpdateSchema):
 
 class UserEntityResponse(ResponseSchema):
     id: UUID
-    email: EmailStr
+    email: str
     created_at: datetime
     updated_at: datetime | None
 
@@ -79,10 +80,19 @@ class TokenResponse(BaseModel):
     user: UserResponse
 
 
+class TwoFactorEnableResponse(UserResponse):
+    recovery_codes: list[str] = Field(default_factory=list)
+
+
+class RecoveryCodesResponse(BaseModel):
+    recovery_codes: list[str]
+
+
 class TwoFactorChallengeResponse(BaseModel):
     requires_two_factor: Literal[True] = True
     challenge_token: str
     expires_in: int
+    delivery_channel: Literal["email", "recovery_code_only"] = "email"
     user: UserResponse
 
 
@@ -116,7 +126,19 @@ class PasswordResetConfirmRequest(BaseModel):
 
 class TwoFactorVerifyRequest(BaseModel):
     challenge_token: str = Field(min_length=16, max_length=256)
-    code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+    code: str = Field(min_length=6, max_length=24)
+
+    @field_validator("code")
+    @classmethod
+    def validate_two_factor_code(cls, value: str) -> str:
+        trimmed = value.strip()
+        if not trimmed:
+            raise ValueError("Verification code is required.")
+        return trimmed
+
+
+class TwoFactorResendRequest(BaseModel):
+    challenge_token: str = Field(min_length=16, max_length=256)
 
 
 class TwoFactorDisableRequest(BaseModel):

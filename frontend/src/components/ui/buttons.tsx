@@ -4,7 +4,7 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react'
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement>
 
 const buttonBase =
-  'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-bm-blue-600 disabled:cursor-not-allowed disabled:opacity-50'
+  'bm-button inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-bm-blue-600 disabled:cursor-not-allowed disabled:opacity-50'
 
 export function PrimaryButton({ className = '', ...props }: ButtonProps) {
   return (
@@ -52,7 +52,7 @@ export function FormInput({
       <input
         aria-describedby={error || helperText ? descriptionId : undefined}
         aria-invalid={Boolean(error)}
-        className={`min-h-10 w-full rounded-lg border border-bm-border bg-white px-3 py-2 text-sm text-bm-text shadow-sm outline-none transition placeholder:text-slate-400 focus:border-bm-blue-600 focus:ring-4 focus:ring-bm-blue-100 ${className}`}
+        className={`auth-input bm-control min-h-10 w-full rounded-lg border border-bm-border bg-white px-3 py-2 text-sm text-bm-text shadow-sm outline-none transition placeholder:text-slate-400 focus:border-bm-blue-600 focus:ring-4 focus:ring-bm-blue-100 ${className}`}
         id={inputId}
         {...props}
       />
@@ -60,6 +60,7 @@ export function FormInput({
         <p
           className={`text-xs ${error ? 'text-bm-critical' : 'text-bm-muted'}`}
           id={descriptionId}
+          role={error ? 'alert' : undefined}
         >
           {error ?? helperText}
         </p>
@@ -96,7 +97,7 @@ export function FormSelect({
       <select
         aria-describedby={error || helperText ? descriptionId : undefined}
         aria-invalid={Boolean(error)}
-        className={`min-h-10 w-full rounded-lg border border-bm-border bg-white px-3 py-2 text-sm text-bm-text shadow-sm outline-none transition focus:border-bm-blue-600 focus:ring-4 focus:ring-bm-blue-100 ${className}`}
+        className={`auth-input bm-control min-h-10 w-full rounded-lg border border-bm-border bg-white px-3 py-2 text-sm text-bm-text shadow-sm outline-none transition focus:border-bm-blue-600 focus:ring-4 focus:ring-bm-blue-100 ${className}`}
         id={selectId}
         {...props}
       >
@@ -106,6 +107,7 @@ export function FormSelect({
         <p
           className={`text-xs ${error ? 'text-bm-critical' : 'text-bm-muted'}`}
           id={descriptionId}
+          role={error ? 'alert' : undefined}
         >
           {error ?? helperText}
         </p>

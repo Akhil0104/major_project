@@ -411,3 +411,94 @@ def test_mail_env_vars_configure_gmail_smtp_and_deliver_email(monkeypatch):
     assert calls[2] == ("login", ("sender@example.com", "test-app-password-value"))
     assert calls[3][0] == "send_message"
     assert calls[3][1][:2] == ("sender@example.com", "user@example.com")
+
+
+def test_auto_two_factor_for_every_registered_email_and_resend(monkeypatch):
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+
+    def override_get_db():
+        with factory() as session:
+            yield session
+
+    test_settings = Settings(
+        _env_file=None,
+        jwt_secret=SecretStr("unit-test-signing-key-that-is-not-for-production"),
+        smtp_host="smtp.test.local",
+        smtp_port=587,
+        smtp_username="mailer",
+        smtp_password=SecretStr("super-secret-smtp-password"),
+        smtp_from="no-reply@bizmind.local",
+        smtp_use_tls=True,
+        otp_expiry_minutes=5,
+        otp_max_attempts=3,
+        otp_resend_cooldown_seconds=0,
+        otp_rate_limit_per_hour=10,
+        auto_enable_two_factor_on_register=True,
+    )
+
+    sent_messages: list[EmailPayload] = []
+
+    def fake_deliver(_settings: Settings, payload: EmailPayload) -> None:
+        sent_messages.append(payload)
+
+    monkeypatch.setattr("app.services.auth_otp.deliver_email", fake_deliver)
+    app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_settings] = lambda: test_settings
+
+    try:
+        with TestClient(app) as client:
+            for email in ("first.user@example.com", "second.user@example.com"):
+                before_count = len(sent_messages)
+                reg = client.post(
+                    "/api/v1/auth/register",
+                    json={"email": email, "password": "StrongUserPass123!"},
+                )
+                assert reg.status_code == 201
+                body = reg.json()
+                assert body["requires_two_factor"] is True
+                assert "access_token" not in body
+                assert body["user"]["two_factor_enabled"] is True
+                assert len(sent_messages) == before_count + 1
+                assert sent_messages[-1].to_email == email
+
+                # Resend 2FA OTP issues a fresh challenge and delivers to the same recipient
+                resend = client.post(
+                    "/api/v1/auth/two-factor/resend",
+                    json={"challenge_token": body["challenge_token"]},
+                )
+                assert resend.status_code == 200
+                resend_body = resend.json()
+                assert resend_body["requires_two_factor"] is True
+                assert resend_body["challenge_token"] != body["challenge_token"]
+                fresh_otp = _extract_code(sent_messages[-1])
+
+                verify = client.post(
+                    "/api/v1/auth/two-factor/verify",
+                    json={
+                        "challenge_token": resend_body["challenge_token"],
+                        "code": fresh_otp,
+                    },
+                )
+                assert verify.status_code == 200
+                vbody = verify.json()
+                assert vbody["access_token"]
+                assert vbody["user"]["email_verified"] is True
+                assert vbody["user"]["two_factor_enabled"] is True
+
+                # Subsequent login also requires 2FA
+                login = client.post(
+                    "/api/v1/auth/login",
+                    json={"email": email, "password": "StrongUserPass123!"},
+                )
+                assert login.status_code == 200
+                assert login.json()["requires_two_factor"] is True
+    finally:
+        app.dependency_overrides.clear()
+        Base.metadata.drop_all(engine)
+        engine.dispose()

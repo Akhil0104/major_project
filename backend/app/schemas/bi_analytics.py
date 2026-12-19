@@ -12,10 +12,22 @@ class BiKpiSummary(BaseModel):
     total_orders: int
     average_order_value: Decimal | None
     units_sold: Decimal
+    cogs: Decimal | None = None
     gross_profit: Decimal | None
+    gross_profit_margin: Decimal | None = None
+    food_cost_percentage: Decimal | None = None
+    food_cost_status: Literal["healthy", "warning", "high", "unavailable"] = "unavailable"
     inventory_value: Decimal | None
+    total_waste_cost: Decimal = Decimal("0")
     waste_percentage: Decimal | None
     forecasted_revenue: Decimal | None
+    total_customers: int = 0
+    total_products: int = 0
+    total_expenses: Decimal = Decimal("0")
+    net_profit: Decimal = Decimal("0")
+    profit_margin: Decimal | None = None
+    sales_growth_pct: Decimal | None = None
+    customer_growth_pct: Decimal | None = None
 
 
 class BiTrendPoint(BaseModel):
@@ -32,6 +44,9 @@ class BiCategoryPoint(BaseModel):
     category: str
     revenue: Decimal
     quantity: Decimal
+    cogs: Decimal | None = None
+    gross_profit: Decimal | None = None
+    food_cost_percentage: Decimal | None = None
 
 
 class BiTopItemPoint(BaseModel):
@@ -44,6 +59,25 @@ class BiPaymentPoint(BaseModel):
     method: str
     count: int
     amount: Decimal
+
+
+class BiPaymentStatusPoint(BaseModel):
+    status: str
+    count: int
+    amount: Decimal
+
+
+class BiProfitLossPoint(BaseModel):
+    label: str
+    revenue: Decimal
+    expenses: Decimal
+    net_profit: Decimal
+
+
+class BiCustomerGrowthPoint(BaseModel):
+    label: str
+    new_customers: int
+    ordering_customers: int
 
 
 class BiBranchPoint(BaseModel):
@@ -75,6 +109,12 @@ class BiIngredientConsumptionPoint(BaseModel):
 
 class BiWasteTrendPoint(BaseModel):
     label: str
+    wasted_quantity: Decimal
+    waste_cost: Decimal
+
+
+class BiWasteCategoryPoint(BaseModel):
+    category: str
     wasted_quantity: Decimal
     waste_cost: Decimal
 
@@ -128,18 +168,22 @@ class BiDashboardResponse(BaseModel):
     restaurant_id: UUID
     start_date: date
     end_date: date
-    granularity: Literal["daily", "weekly", "monthly"]
+    granularity: Literal["daily", "weekly", "monthly", "yearly"]
     kpis: BiKpiSummary
     revenue_trend: list[BiTrendPoint]
     order_volume: list[BiOrderTrendPoint]
     sales_by_category: list[BiCategoryPoint]
     top_selling_items: list[BiTopItemPoint]
     payment_distribution: list[BiPaymentPoint]
+    payment_status_distribution: list[BiPaymentStatusPoint] = []
+    profit_and_loss: list[BiProfitLossPoint] = []
+    customer_growth: list[BiCustomerGrowthPoint] = []
     branch_performance: list[BiBranchPoint]
     sales_forecast: list[BiForecastPoint]
     inventory_status: list[BiInventoryStatusPoint]
     ingredient_consumption: list[BiIngredientConsumptionPoint]
     waste_trends: list[BiWasteTrendPoint]
+    waste_by_category: list[BiWasteCategoryPoint] = []
     menu_engineering: list[BiMenuEngineeringPoint]
     peak_hours: list[BiPeakHourPoint]
     anomalies: list[BiAnomalyPoint]

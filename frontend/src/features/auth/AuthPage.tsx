@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   AlertCircle,
   ArrowLeft,
@@ -17,16 +17,14 @@ import {
   Sparkles,
   WifiOff,
 } from 'lucide-react'
-import { motion } from 'framer-motion'
 import { Link } from 'react-router-dom'
-import { BIZMIND_EASE } from '../../components/motionConfig'
-import { PageTransition } from '../../components/MotionPrimitives'
 import { FormInput, PrimaryButton, SecondaryButton } from '../../components/ui'
 import { getApiErrorMessage } from '../../api/client'
 import {
   authenticate,
   confirmPasswordReset,
   requestPasswordReset,
+  resendTwoFactorCode,
   verifyPasswordResetCode,
   verifyTwoFactorCode,
 } from './authApi'
@@ -72,12 +70,7 @@ function AuthArtwork() {
         </div>
 
         <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <motion.div
-            animate={{ opacity: 1, y: 0 }}
-            className="rounded-xl border border-white/10 bg-slate-950/25 p-3.5"
-            initial={{ opacity: 0, y: 8 }}
-            transition={{ duration: 0.24, delay: 0.04, ease: BIZMIND_EASE }}
-          >
+          <div className="auth-highlight-card rounded-xl border border-white/10 bg-slate-950/25 p-3.5">
             <div className="flex items-center justify-between">
               <span className="flex size-8 items-center justify-center rounded-lg bg-blue-400/10 text-blue-200">
                 <ChartNoAxesCombined size={17} />
@@ -88,14 +81,9 @@ function AuthArtwork() {
             </div>
             <p className="mt-3.5 text-xs font-medium text-slate-200">Multi-Branch Inventory</p>
             <p className="mt-1 text-[11px] text-slate-400">Stock balances, transfers, and alerts</p>
-          </motion.div>
+          </div>
 
-          <motion.div
-            animate={{ opacity: 1, y: 0 }}
-            className="rounded-xl border border-white/10 bg-slate-950/25 p-3.5"
-            initial={{ opacity: 0, y: 8 }}
-            transition={{ duration: 0.24, delay: 0.08, ease: BIZMIND_EASE }}
-          >
+          <div className="auth-highlight-card rounded-xl border border-white/10 bg-slate-950/25 p-3.5">
             <div className="flex items-center justify-between">
               <span className="flex size-8 items-center justify-center rounded-lg bg-emerald-400/10 text-emerald-200">
                 <CookingPot size={17} />
@@ -108,14 +96,9 @@ function AuthArtwork() {
             </div>
             <p className="mt-3.5 text-xs font-medium text-slate-200">Menu Engineering</p>
             <p className="mt-1 text-[11px] text-slate-400">Recipe costing and margin quadrants</p>
-          </motion.div>
+          </div>
 
-          <motion.div
-            animate={{ opacity: 1, y: 0 }}
-            className="rounded-xl border border-white/10 bg-slate-950/25 p-3.5"
-            initial={{ opacity: 0, y: 8 }}
-            transition={{ duration: 0.24, delay: 0.12, ease: BIZMIND_EASE }}
-          >
+          <div className="auth-highlight-card rounded-xl border border-white/10 bg-slate-950/25 p-3.5">
             <div className="flex items-center justify-between">
               <span className="flex size-8 items-center justify-center rounded-lg bg-amber-400/10 text-amber-200">
                 <CalendarRange size={17} />
@@ -126,14 +109,9 @@ function AuthArtwork() {
             </div>
             <p className="mt-3.5 text-xs font-medium text-slate-200">Demand Forecasting</p>
             <p className="mt-1 text-[11px] text-slate-400">Day-of-week prep &amp; reorder planning</p>
-          </motion.div>
+          </div>
 
-          <motion.div
-            animate={{ opacity: 1, y: 0 }}
-            className="rounded-xl border border-white/10 bg-slate-950/25 p-3.5"
-            initial={{ opacity: 0, y: 8 }}
-            transition={{ duration: 0.24, delay: 0.16, ease: BIZMIND_EASE }}
-          >
+          <div className="auth-highlight-card rounded-xl border border-white/10 bg-slate-950/25 p-3.5">
             <div className="flex items-center justify-between">
               <span className="flex size-8 items-center justify-center rounded-lg bg-cyan-400/10 text-cyan-200">
                 <Sparkles size={17} />
@@ -145,7 +123,7 @@ function AuthArtwork() {
             </div>
             <p className="mt-3.5 text-xs font-medium text-slate-200">AI Copilot</p>
             <p className="mt-1 text-[11px] text-slate-400">Database-grounded Q&amp;A and evidence</p>
-          </motion.div>
+          </div>
         </div>
       </div>
     </div>
@@ -163,7 +141,14 @@ function PasswordStrengthMeter({ password }: { password: string }) {
           {isStrong ? 'Strong' : isGood ? 'Good' : 'Too short'}
         </span>
       </div>
-      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+      <div
+        aria-label="Password strength"
+        aria-valuemax={3}
+        aria-valuemin={0}
+        aria-valuenow={isStrong ? 3 : isGood ? 2 : 1}
+        className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200"
+        role="progressbar"
+      >
         <div
           className={`h-full transition-all duration-200 ${
             isStrong ? 'w-full bg-bm-success' : isGood ? 'w-2/3 bg-bm-blue-600' : 'w-1/3 bg-bm-warning'
@@ -220,6 +205,7 @@ function classifyAxiosError(requestError: unknown): ApiErrorState {
 
 function AuthPage() {
   const { acceptToken } = useAuth()
+  const authShellRef = useRef<HTMLElement>(null)
   const [screen, setScreen] = useState<AuthScreen>('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -228,7 +214,12 @@ function AuthPage() {
   const [visibleConfirmation, setVisibleConfirmation] = useState(false)
 
   const [challengeToken, setChallengeToken] = useState('')
+  const [twoFactorDeliveryChannel, setTwoFactorDeliveryChannel] = useState<
+    'email' | 'recovery_code_only'
+  >('email')
   const [otpCode, setOtpCode] = useState('')
+  const [useRecoveryCode, setUseRecoveryCode] = useState(false)
+  const [recoveryCodeInput, setRecoveryCodeInput] = useState('')
   const [resetToken, setResetToken] = useState('')
   const [recoveryNotice, setRecoveryNotice] = useState('')
   const [cooldown, setCooldown] = useState(0)
@@ -241,6 +232,35 @@ function AuthPage() {
   const [submitting, setSubmitting] = useState(false)
 
   const isRegister = screen === 'register'
+
+  useEffect(() => {
+    const shell = authShellRef.current
+    if (!shell) return
+
+    let frameId = 0
+    const readyFrame = window.requestAnimationFrame
+      ? window.requestAnimationFrame(() => shell.classList.add('auth-shell-ready'))
+      : 0
+
+    const handlePointerMove = (event: PointerEvent) => {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+      const rect = shell.getBoundingClientRect()
+      const x = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width))
+      const y = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height))
+      if (frameId) window.cancelAnimationFrame(frameId)
+      frameId = window.requestAnimationFrame(() => {
+        shell.style.setProperty('--auth-pointer-x', `${x * 100}%`)
+        shell.style.setProperty('--auth-pointer-y', `${y * 100}%`)
+      })
+    }
+
+    shell.addEventListener('pointermove', handlePointerMove)
+    return () => {
+      shell.removeEventListener('pointermove', handlePointerMove)
+      if (readyFrame) window.cancelAnimationFrame(readyFrame)
+      if (frameId) window.cancelAnimationFrame(frameId)
+    }
+  }, [])
 
   useEffect(() => {
     if (cooldown <= 0) return
@@ -258,6 +278,8 @@ function AuthPage() {
     setPassword('')
     setConfirmPassword('')
     setOtpCode('')
+    setUseRecoveryCode(false)
+    setRecoveryCodeInput('')
     setChallengeToken('')
     setResetToken('')
     setVisiblePassword(false)
@@ -286,6 +308,11 @@ function AuthPage() {
       if ('requires_two_factor' in response) {
         setChallengeToken(response.challenge_token)
         setOtpCode('')
+        const recoveryOnly = response.delivery_channel === 'recovery_code_only'
+        setTwoFactorDeliveryChannel(recoveryOnly ? 'recovery_code_only' : 'email')
+        setUseRecoveryCode(recoveryOnly)
+        setRecoveryCodeInput('')
+        setCooldown(60)
         setScreen('two_factor')
         return
       }
@@ -297,16 +324,41 @@ function AuthPage() {
     }
   }
 
+  async function handleResendTwoFactor() {
+    if (!challengeToken || submitting || cooldown > 0) return
+    clearErrors()
+    setSubmitting(true)
+    try {
+      const response = await resendTwoFactorCode(challengeToken)
+      if ('requires_two_factor' in response) {
+        setChallengeToken(response.challenge_token)
+        const recoveryOnly = response.delivery_channel === 'recovery_code_only'
+        setTwoFactorDeliveryChannel(recoveryOnly ? 'recovery_code_only' : 'email')
+        setOtpCode('')
+        setCooldown(60)
+      }
+    } catch (requestError) {
+      setApiError(classifyAxiosError(requestError))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   async function handleVerifyTwoFactor(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     clearErrors()
-    if (otpCode.length !== 6) {
+    const submittedCode = useRecoveryCode ? recoveryCodeInput.trim() : otpCode
+    if (!useRecoveryCode && submittedCode.length !== 6) {
       setApiError({ kind: 'server', message: 'Enter the 6-digit verification code.' })
+      return
+    }
+    if (useRecoveryCode && submittedCode.replace(/[^A-Za-z0-9]/g, '').length < 8) {
+      setApiError({ kind: 'server', message: 'Enter your 8-character backup recovery code.' })
       return
     }
     setSubmitting(true)
     try {
-      const tokenResponse = await verifyTwoFactorCode(challengeToken, otpCode)
+      const tokenResponse = await verifyTwoFactorCode(challengeToken, submittedCode)
       acceptToken(tokenResponse)
     } catch (requestError) {
       setApiError(classifyAxiosError(requestError))
@@ -381,8 +433,11 @@ function AuthPage() {
   }
 
   return (
-    <main className="min-h-screen bg-bm-canvas lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(28rem,0.95fr)]">
-      <section className="relative overflow-hidden bg-bm-navy-950 px-6 py-7 text-white sm:px-10 sm:py-9 lg:flex lg:min-h-screen lg:flex-col lg:justify-between lg:px-14 lg:py-10 xl:px-20">
+    <main
+      className="auth-shell min-h-screen bg-bm-canvas lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(28rem,0.95fr)]"
+      ref={authShellRef}
+    >
+      <section className="auth-highlight-panel relative overflow-hidden px-6 py-7 text-white sm:px-10 sm:py-9 lg:flex lg:min-h-screen lg:flex-col lg:justify-between lg:px-14 lg:py-10 xl:px-20">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_18%_8%,rgba(47,111,202,0.24),transparent_44%)]" />
         <Link
           aria-label="BizMind home"
@@ -418,8 +473,8 @@ function AuthPage() {
         </p>
       </section>
 
-      <section className="flex items-center justify-center bg-white px-5 py-10 sm:px-10 sm:py-14 lg:px-12 xl:px-16">
-        <PageTransition className="w-full max-w-[440px]">
+      <section className="auth-form-panel flex items-center justify-center px-5 py-10 sm:px-10 sm:py-14 lg:px-12 xl:px-16">
+        <div className="auth-card w-full max-w-[440px]">
           {(screen === 'login' || screen === 'register') && (
             <>
               <p className="text-xs font-semibold uppercase tracking-[0.2em] text-bm-blue-700">
@@ -582,7 +637,7 @@ function AuthPage() {
                       verified by the backend after sign-in.
                     </div>
                     <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs leading-5 text-bm-muted">
-                      Your access token stays in memory and is cleared when you reload this page.
+                      Sessions renew silently with rotating HttpOnly cookies so active work is not interrupted.
                     </p>
                   </div>
                 )}
@@ -590,6 +645,7 @@ function AuthPage() {
                 <ApiErrorBanner apiError={apiError} />
 
                 <PrimaryButton
+                  aria-busy={submitting}
                   className="w-full min-h-12 rounded-xl bg-bm-navy-900 py-3 text-sm hover:bg-bm-navy-800"
                   disabled={submitting}
                   type="submit"
@@ -627,27 +683,73 @@ function AuthPage() {
                   <h2 className="text-2xl font-semibold tracking-tight text-bm-text">
                     Two-step verification
                   </h2>
-                  <p className="text-xs text-bm-muted">Code sent to {email.trim()}</p>
+                  <p className="text-xs text-bm-muted">
+                    {twoFactorDeliveryChannel === 'recovery_code_only'
+                      ? 'SMTP email is unavailable; enter one of your saved 8-character backup recovery codes.'
+                      : `Code sent to ${email.trim()}`}
+                  </p>
                 </div>
               </div>
               <form className="space-y-5" onSubmit={(e) => void handleVerifyTwoFactor(e)}>
-                <OtpCodeInput
-                  disabled={submitting}
-                  label="Enter 6-digit login code"
-                  onChange={(val) => {
-                    setOtpCode(val)
-                    clearErrors()
-                  }}
-                  value={otpCode}
-                />
+                {useRecoveryCode ? (
+                  <FormInput
+                    autoComplete="one-time-code"
+                    disabled={submitting}
+                    id="auth-recovery-code"
+                    label="Enter 8-character backup recovery code"
+                    onChange={(event) => {
+                      setRecoveryCodeInput(event.target.value.toUpperCase())
+                      clearErrors()
+                    }}
+                    placeholder="XXXX-XXXX"
+                    value={recoveryCodeInput}
+                  />
+                ) : (
+                  <OtpCodeInput
+                    disabled={submitting}
+                    label="Enter 6-digit login code"
+                    onChange={(val) => {
+                      setOtpCode(val)
+                      clearErrors()
+                    }}
+                    value={otpCode}
+                  />
+                )}
+                <div className="flex justify-end">
+                  <button
+                    className="text-xs font-semibold text-bm-blue-700 hover:underline"
+                    onClick={() => {
+                      setUseRecoveryCode((cur) => !cur)
+                      clearErrors()
+                    }}
+                    type="button"
+                  >
+                    {useRecoveryCode ? 'Use 6-digit email code instead' : 'Use a backup recovery code'}
+                  </button>
+                </div>
                 <ApiErrorBanner apiError={apiError} />
                 <PrimaryButton
                   className="w-full min-h-12 rounded-xl bg-bm-navy-900 py-3 text-sm hover:bg-bm-navy-800"
-                  disabled={submitting || otpCode.length !== 6}
+                  disabled={
+                    submitting ||
+                    (useRecoveryCode
+                      ? recoveryCodeInput.replace(/[^A-Za-z0-9]/g, '').length < 8
+                      : otpCode.length !== 6)
+                  }
                   type="submit"
                 >
                   {submitting ? 'Verifying code...' : 'Verify and sign in'}
                 </PrimaryButton>
+                {!useRecoveryCode && (
+                  <SecondaryButton
+                    className="w-full min-h-11"
+                    disabled={submitting || cooldown > 0}
+                    onClick={() => void handleResendTwoFactor()}
+                    type="button"
+                  >
+                    {cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'}
+                  </SecondaryButton>
+                )}
               </form>
             </div>
           )}
@@ -898,7 +1000,7 @@ function AuthPage() {
               </PrimaryButton>
             </div>
           )}
-        </PageTransition>
+        </div>
       </section>
     </main>
   )

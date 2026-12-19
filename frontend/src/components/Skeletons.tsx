@@ -2,7 +2,7 @@ export function KpiCardSkeleton() {
   return (
     <div
       aria-hidden="true"
-      className="rounded-xl border border-bm-border bg-white p-5 shadow-bm-card"
+      className="bm-card rounded-xl border border-bm-border bg-white p-5 shadow-bm-card"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="bm-skeleton h-4 w-28 rounded" />
@@ -28,7 +28,7 @@ export function TableSkeleton({
   return (
     <div
       aria-label={label}
-      className="overflow-hidden rounded-xl border border-bm-border bg-white shadow-sm"
+      className="bm-table overflow-hidden rounded-xl border border-bm-border bg-white shadow-sm"
       role="status"
     >
       <span className="sr-only">{label}</span>
@@ -63,7 +63,7 @@ export function ChartSkeleton({
   return (
     <div
       aria-label={label}
-      className="rounded-2xl border border-bm-border bg-white p-5 shadow-bm-card"
+      className="bm-card rounded-2xl border border-bm-border bg-white p-5 shadow-bm-card"
       role="status"
     >
       <span className="sr-only">{label}</span>
@@ -87,7 +87,7 @@ export function PageSkeleton({ label = 'Loading page...' }: { label?: string }) 
         </div>
         <div className="bm-skeleton h-10 w-36 rounded-lg" />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="bm-responsive-grid">
         <KpiCardSkeleton />
         <KpiCardSkeleton />
         <KpiCardSkeleton />
@@ -112,7 +112,7 @@ export function DashboardSkeleton({ label = 'Loading dashboard...' }: { label?: 
           <div className="bm-skeleton h-9 w-28 rounded-lg" />
         </div>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="bm-responsive-grid">
         <KpiCardSkeleton />
         <KpiCardSkeleton />
         <KpiCardSkeleton />

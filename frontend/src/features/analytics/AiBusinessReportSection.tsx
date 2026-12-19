@@ -132,6 +132,7 @@ export function AiBusinessReportSection({
   const [loadingReport, setLoadingReport] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [reportError, setReportError] = useState<string | null>(null)
+  const [exportMessage, setExportMessage] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
@@ -177,6 +178,7 @@ export function AiBusinessReportSection({
   async function handleDownloadExcel() {
     setExporting(true)
     setReportError(null)
+    setExportMessage(null)
     try {
       const blob = await exportAiReportXlsx(restaurantId, {
         question: question.trim() || 'Business performance summary',
@@ -191,6 +193,7 @@ export function AiBusinessReportSection({
       link.download = 'bizmind_ai_report.xlsx'
       link.click()
       URL.revokeObjectURL(url)
+      setExportMessage('Excel report downloaded.')
     } catch (err) {
       setReportError(getApiErrorMessage(err))
     } finally {
@@ -232,6 +235,7 @@ export function AiBusinessReportSection({
             </div>
           </div>
           <SecondaryButton
+            aria-busy={exporting}
             disabled={exporting}
             onClick={() => void handleDownloadExcel()}
             type="button"
@@ -240,6 +244,16 @@ export function AiBusinessReportSection({
             {exporting ? 'Exporting...' : 'Download Excel report'}
           </SecondaryButton>
         </div>
+
+        {exportMessage && (
+          <p
+            aria-live="polite"
+            className="bm-export-feedback mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900"
+            role="status"
+          >
+            {exportMessage}
+          </p>
+        )}
 
         <div className="mt-4 flex flex-wrap gap-2">
           {QUICK_QUESTIONS.map((q) => (
@@ -278,11 +292,13 @@ export function AiBusinessReportSection({
         </form>
 
         {reportError && (
-          <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{reportError}</p>
+          <p aria-live="assertive" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700" role="alert">
+            {reportError}
+          </p>
         )}
 
         {report && (
-          <div className="mt-5 space-y-4 border-t border-bm-border pt-4 text-sm">
+          <div className="bm-report-enter mt-5 space-y-4 border-t border-bm-border pt-4 text-sm">
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge tone={report.llm_used ? 'success' : 'info'}>
                 {report.llm_used ? `Qwen3 (${report.model_name})` : 'Deterministic SQL report'}

@@ -2,10 +2,48 @@ from collections.abc import Iterable
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.db.models import Restaurant, RestaurantMembership
+from app.db.models import (
+    AuditRecord,
+    Branch,
+    BranchIngredientStock,
+    BusinessAnomaly,
+    Customer,
+    DatasetImport,
+    DatasetImportError,
+    DataSource,
+    Expense,
+    ForecastPoint,
+    ForecastRun,
+    ImportBatch,
+    Ingredient,
+    InventoryAlert,
+    InventoryTransaction,
+    MarketingCampaign,
+    MenuCategory,
+    MenuItem,
+    MlModelVersion,
+    MlPrediction,
+    MlTrainingRun,
+    Order,
+    OrderItem,
+    PaymentTransaction,
+    PurchaseOrder,
+    PurchaseOrderItem,
+    Recipe,
+    RecipeIngredient,
+    Restaurant,
+    RestaurantMembership,
+    SaleLine,
+    Supplier,
+    SupplierIngredient,
+    TrainingInventoryDaily,
+    TrainingSalesDaily,
+    WasteDailyObservation,
+    WasteRecord,
+)
 
 
 def require_restaurant_membership(
@@ -97,3 +135,64 @@ def require_branch_access(
             detail="Your role is restricted to an assigned branch.",
         )
     return membership
+
+
+def delete_restaurant_completely(session: Session, restaurant_id: UUID) -> None:
+    """Delete a restaurant and every tenant-scoped record in FK leaf-to-root order."""
+    import_ids_subquery = select(DatasetImport.id).where(
+        DatasetImport.restaurant_id == restaurant_id
+    )
+    forecast_run_ids_subquery = select(ForecastRun.id).where(
+        ForecastRun.restaurant_id == restaurant_id
+    )
+
+    session.execute(
+        delete(DatasetImportError).where(
+            DatasetImportError.import_id.in_(import_ids_subquery)
+        )
+    )
+    session.execute(
+        delete(ForecastPoint).where(
+            ForecastPoint.forecast_run_id.in_(forecast_run_ids_subquery)
+        )
+    )
+
+    for model in (
+        MlPrediction,
+        MlModelVersion,
+        MlTrainingRun,
+        TrainingSalesDaily,
+        TrainingInventoryDaily,
+        DatasetImport,
+        DataSource,
+        ForecastRun,
+        InventoryAlert,
+        InventoryTransaction,
+        SaleLine,
+        PaymentTransaction,
+        OrderItem,
+        Order,
+        Expense,
+        PurchaseOrderItem,
+        PurchaseOrder,
+        WasteRecord,
+        WasteDailyObservation,
+        BranchIngredientStock,
+        RecipeIngredient,
+        Recipe,
+        SupplierIngredient,
+        Supplier,
+        MenuItem,
+        MenuCategory,
+        Ingredient,
+        Customer,
+        MarketingCampaign,
+        BusinessAnomaly,
+        ImportBatch,
+        AuditRecord,
+        RestaurantMembership,
+        Branch,
+    ):
+        session.execute(delete(model).where(model.restaurant_id == restaurant_id))
+
+    session.execute(delete(Restaurant).where(Restaurant.id == restaurant_id))

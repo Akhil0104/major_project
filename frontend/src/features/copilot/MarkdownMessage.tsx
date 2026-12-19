@@ -1,8 +1,30 @@
 import type { ReactNode } from 'react'
 
-function renderInline(text: string): ReactNode[] {
-  const tokens = text.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g)
+function renderInline(text: string, onNavigate?: (path: string) => void): ReactNode[] {
+  const tokens = text.split(/(\[[^\]]+\]\(\/[^)\s]+\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g)
   return tokens.map((token, idx) => {
+    const linkMatch = token.match(/^\[([^\]]+)\]\((\/[^)\s]+)\)$/)
+    if (linkMatch) {
+      const label = linkMatch[1]
+      const targetPath = linkMatch[2]
+      if (onNavigate) {
+        return (
+          <button
+            className="font-semibold text-bm-blue-700 underline underline-offset-2 hover:text-bm-navy-900"
+            key={idx}
+            onClick={() => onNavigate(targetPath)}
+            type="button"
+          >
+            {label}
+          </button>
+        )
+      }
+      return (
+        <span className="font-semibold text-bm-blue-700 underline underline-offset-2" key={idx}>
+          {label}
+        </span>
+      )
+    }
     if (token.startsWith('**') && token.endsWith('**') && token.length > 4) {
       return (
         <strong className="font-semibold" key={idx}>
@@ -44,7 +66,13 @@ function parseTableRow(line: string): string[] {
     .map((cell) => cell.trim())
 }
 
-export function MarkdownMessage({ content }: { content: string }) {
+export function MarkdownMessage({
+  content,
+  onNavigate,
+}: {
+  content: string
+  onNavigate?: (path: string) => void
+}) {
   const lines = content.split(/\r?\n/)
   const blocks: ReactNode[] = []
   let i = 0
@@ -77,7 +105,7 @@ export function MarkdownMessage({ content }: { content: string }) {
               <tr>
                 {headers.map((header, hIdx) => (
                   <th className="whitespace-nowrap px-3 py-2" key={hIdx}>
-                    {renderInline(header)}
+                    {renderInline(header, onNavigate)}
                   </th>
                 ))}
               </tr>
@@ -87,7 +115,7 @@ export function MarkdownMessage({ content }: { content: string }) {
                 <tr key={rIdx}>
                   {headers.map((_h, cIdx) => (
                     <td className="px-3 py-2 text-slate-700" key={cIdx}>
-                      {renderInline(row[cIdx] ?? '')}
+                      {renderInline(row[cIdx] ?? '', onNavigate)}
                     </td>
                   ))}
                 </tr>
@@ -110,7 +138,7 @@ export function MarkdownMessage({ content }: { content: string }) {
             : 'mt-1.5 text-sm font-medium'
       blocks.push(
         <p className={headingClass} key={`hd-${i}`}>
-          {renderInline(headingMatch[2])}
+          {renderInline(headingMatch[2], onNavigate)}
         </p>,
       )
       i += 1
@@ -126,7 +154,7 @@ export function MarkdownMessage({ content }: { content: string }) {
       blocks.push(
         <ul className="my-1.5 list-disc space-y-1 pl-5" key={`ul-${i}`}>
           {items.map((item, idx) => (
-            <li key={idx}>{renderInline(item)}</li>
+            <li key={idx}>{renderInline(item, onNavigate)}</li>
           ))}
         </ul>,
       )
@@ -142,7 +170,7 @@ export function MarkdownMessage({ content }: { content: string }) {
       blocks.push(
         <ol className="my-1.5 list-decimal space-y-1 pl-5" key={`ol-${i}`}>
           {items.map((item, idx) => (
-            <li key={idx}>{renderInline(item)}</li>
+            <li key={idx}>{renderInline(item, onNavigate)}</li>
           ))}
         </ol>,
       )
@@ -151,7 +179,7 @@ export function MarkdownMessage({ content }: { content: string }) {
 
     blocks.push(
       <p className="whitespace-pre-wrap" key={`p-${i}`}>
-        {renderInline(line)}
+        {renderInline(line, onNavigate)}
       </p>,
     )
     i += 1

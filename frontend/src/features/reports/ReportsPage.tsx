@@ -69,12 +69,13 @@ function ReportsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const endDate = useCustomDates ? customEnd : presetRange.endDate
 
   const [granularity, setGranularity] = useState<AnalyticsGranularity>('daily')
+  const branchScopeKey = `${restaurant.id}:${selectedBranchId}`
   const [branchSelection, setBranchSelection] = useState<{ syncKey: string; value: string }>({
-    syncKey: selectedBranchId,
+    syncKey: branchScopeKey,
     value: selectedBranchId || 'all',
   })
   const branchFilter =
-    branchSelection.syncKey === selectedBranchId
+    branchSelection.syncKey === branchScopeKey
       ? branchSelection.value
       : selectedBranchId || 'all'
   const activeBranchParam = branchFilter !== 'all' ? branchFilter : undefined
@@ -228,12 +229,12 @@ function ReportsPage({ embedded = false }: { embedded?: boolean } = {}) {
         <ToastNotification message={toast} onDismiss={() => setToast(null)} tone="success" />
       )}
       {exportError && (
-        <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-bm-critical" role="alert">
+        <p aria-live="assertive" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-bm-critical" role="alert">
           {exportError}
         </p>
       )}
 
-      <section className="rounded-2xl border border-bm-border bg-white p-4 shadow-bm-card sm:p-5">
+      <section className="bm-secondary-toolbar rounded-2xl border border-bm-border bg-white p-4 shadow-bm-card sm:p-5">
         <div className="flex flex-wrap items-end gap-3">
           <FilterDropdown
             label="Report type"
@@ -287,7 +288,7 @@ function ReportsPage({ embedded = false }: { embedded?: boolean } = {}) {
           )}
           <FilterDropdown
             label="Branch"
-            onChange={(value) => setBranchSelection({ syncKey: selectedBranchId, value })}
+            onChange={(value) => setBranchSelection({ syncKey: branchScopeKey, value })}
             options={[
               { value: 'all', label: 'All branches' },
               ...branches.map((branch) => ({
@@ -306,7 +307,7 @@ function ReportsPage({ embedded = false }: { embedded?: boolean } = {}) {
       ) : error ? (
         <ErrorState message={error} onRetry={handleRetry} title="Could not generate report" />
       ) : (
-        <section className="rounded-2xl border border-bm-border bg-white p-5 shadow-bm-card sm:p-6">
+        <section className="bm-secondary-card rounded-2xl border border-bm-border bg-white p-5 shadow-bm-card sm:p-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <FileSpreadsheet aria-hidden="true" className="text-bm-blue-700" size={18} />

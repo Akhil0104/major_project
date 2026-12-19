@@ -1,7 +1,7 @@
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
@@ -19,17 +19,29 @@ from app.schemas.auth import (
     PasswordResetVerifyRequest,
     PasswordResetVerifyResponse,
     ProfileUpdateRequest,
+    RecoveryCodesResponse,
     TokenResponse,
     TwoFactorChallengeResponse,
     TwoFactorDisableRequest,
+    TwoFactorEnableResponse,
+    TwoFactorResendRequest,
     TwoFactorVerifyRequest,
     UserResponse,
 )
-from app.services.auth import create_access_token, hash_password, verify_password
+from app.services.auth import (
+    create_access_token,
+    create_refresh_token_record,
+    hash_password,
+    revoke_refresh_token,
+    rotate_refresh_token,
+    verify_password,
+)
 from app.services.auth_otp import (
     complete_password_reset,
     disable_two_factor,
     enable_two_factor,
+    generate_two_factor_recovery_codes,
+    resend_two_factor_login_challenge,
     send_email_verification_otp,
     start_password_reset,
     start_two_factor_login_challenge,
@@ -40,9 +52,34 @@ from app.services.auth_otp import (
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 logger = logging.getLogger("bizmind.auth")
+REFRESH_COOKIE_NAME = "bizmind_refresh_token"
 
 
-def serialize_user(user: User) -> UserResponse:
+def _set_refresh_cookie(response: Response, settings: Settings, raw_token: str) -> None:
+    is_prod = settings.environment == "production"
+    response.set_cookie(
+        key=REFRESH_COOKIE_NAME,
+        value=raw_token,
+        max_age=settings.refresh_token_days * 86400,
+        httponly=True,
+        secure=is_prod,
+        samesite="none" if is_prod else "lax",
+        path=f"{settings.api_prefix}/auth",
+    )
+
+
+def _clear_refresh_cookie(response: Response, settings: Settings) -> None:
+    is_prod = settings.environment == "production"
+    response.delete_cookie(
+        key=REFRESH_COOKIE_NAME,
+        httponly=True,
+        secure=is_prod,
+        samesite="none" if is_prod else "lax",
+        path=f"{settings.api_prefix}/auth",
+    )
+
+
+def serialize_user(user: User, settings: Settings | None = None) -> UserResponse:
     return UserResponse(
         id=str(user.id),
         email=user.email,
@@ -50,6 +87,7 @@ def serialize_user(user: User) -> UserResponse:
         phone=user.phone,
         email_verified=bool(user.email_verified),
         two_factor_enabled=bool(user.two_factor_enabled),
+        smtp_configured=bool(settings and settings.is_smtp_configured),
     )
 
 
@@ -58,7 +96,7 @@ def build_token_response(user: User, settings: Settings) -> TokenResponse:
     return TokenResponse(
         access_token=token,
         expires_in=expires_in,
-        user=serialize_user(user),
+        user=serialize_user(user, settings),
     )
 
 
@@ -70,14 +108,29 @@ def ensure_auth_configured(settings: Settings) -> None:
         )
 
 
-@router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
+def _is_deliverable_email(email: str) -> bool:
+    return not email.strip().lower().endswith((".local", ".localhost", ".invalid"))
+
+
+@router.post(
+    "/register",
+    response_model=TokenResponse | TwoFactorChallengeResponse,
+    status_code=status.HTTP_201_CREATED,
+)
 def register(
     credentials: Credentials,
+    request: Request,
+    response: Response,
     session: DatabaseSession,
     settings: Annotated[Settings, Depends(get_settings)],
-) -> TokenResponse:
+) -> TokenResponse | TwoFactorChallengeResponse:
     ensure_auth_configured(settings)
     email = str(credentials.email).strip().lower()
+    enable_auto_2fa = (
+        settings.auto_enable_two_factor_on_register
+        and settings.is_smtp_configured
+        and _is_deliverable_email(email)
+    )
     try:
         existing_user = session.scalar(select(User).where(User.email == email))
         if existing_user is not None:
@@ -86,7 +139,11 @@ def register(
                 detail="An account already exists.",
             )
 
-        user = User(email=email, password_hash=hash_password(credentials.password))
+        user = User(
+            email=email,
+            password_hash=hash_password(credentials.password),
+            two_factor_enabled=enable_auto_2fa,
+        )
         session.add(user)
         try:
             commit_session(session)
@@ -104,12 +161,37 @@ def register(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Authentication service is temporarily unavailable.",
         ) from None
+    if enable_auto_2fa:
+        try:
+            challenge_token, expires_in, delivery_channel = start_two_factor_login_challenge(
+                session, settings, user
+            )
+        except HTTPException:
+            # Clean up the unverified account if the initial verification OTP could not be delivered
+            session.delete(user)
+            commit_session(session)
+            raise
+        return TwoFactorChallengeResponse(
+            challenge_token=challenge_token,
+            expires_in=expires_in,
+            delivery_channel=delivery_channel,
+            user=serialize_user(user, settings),
+        )
+    raw_refresh = create_refresh_token_record(
+        session,
+        settings,
+        user,
+        user_agent=request.headers.get("user-agent"),
+    )
+    _set_refresh_cookie(response, settings, raw_refresh)
     return build_token_response(user, settings)
 
 
 @router.post("/login", response_model=TokenResponse | TwoFactorChallengeResponse)
 def login(
     credentials: Credentials,
+    request: Request,
+    response: Response,
     session: DatabaseSession,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> TokenResponse | TwoFactorChallengeResponse:
@@ -129,19 +211,79 @@ def login(
             detail="Email or password is incorrect.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    if (
+        not user.two_factor_enabled
+        and not user.email_verified
+        and settings.auto_enable_two_factor_on_register
+        and settings.is_smtp_configured
+        and _is_deliverable_email(email)
+    ):
+        user.two_factor_enabled = True
+        commit_session(session)
+        session.refresh(user)
     if user.two_factor_enabled:
-        challenge_token, expires_in = start_two_factor_login_challenge(session, settings, user)
+        challenge_token, expires_in, delivery_channel = start_two_factor_login_challenge(
+            session, settings, user
+        )
         return TwoFactorChallengeResponse(
             challenge_token=challenge_token,
             expires_in=expires_in,
-            user=serialize_user(user),
+            delivery_channel=delivery_channel,
+            user=serialize_user(user, settings),
         )
+    raw_refresh = create_refresh_token_record(
+        session,
+        settings,
+        user,
+        user_agent=request.headers.get("user-agent"),
+    )
+    _set_refresh_cookie(response, settings, raw_refresh)
     return build_token_response(user, settings)
 
 
+@router.post("/refresh", response_model=TokenResponse)
+def refresh_session(
+    request: Request,
+    response: Response,
+    session: DatabaseSession,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> TokenResponse:
+    ensure_auth_configured(settings)
+    raw_cookie = request.cookies.get(REFRESH_COOKIE_NAME)
+    try:
+        user, new_refresh = rotate_refresh_token(
+            session,
+            settings,
+            raw_cookie,
+            user_agent=request.headers.get("user-agent"),
+        )
+    except HTTPException:
+        _clear_refresh_cookie(response, settings)
+        raise
+    _set_refresh_cookie(response, settings, new_refresh)
+    return build_token_response(user, settings)
+
+
+@router.post("/logout", response_model=MessageResponse)
+def logout_session(
+    request: Request,
+    response: Response,
+    session: DatabaseSession,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> MessageResponse:
+    raw_cookie = request.cookies.get(REFRESH_COOKIE_NAME)
+    if raw_cookie and settings.jwt_secret is not None:
+        revoke_refresh_token(session, settings, raw_cookie)
+    _clear_refresh_cookie(response, settings)
+    return MessageResponse(detail="Signed out.")
+
+
 @router.get("/me", response_model=UserResponse)
-def get_me(current_user: CurrentUser) -> UserResponse:
-    return serialize_user(current_user)
+def get_me(
+    current_user: CurrentUser,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> UserResponse:
+    return serialize_user(current_user, settings)
 
 
 @router.patch("/me", response_model=UserResponse)
@@ -149,6 +291,7 @@ def update_me(
     payload: ProfileUpdateRequest,
     current_user: CurrentUser,
     session: DatabaseSession,
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> UserResponse:
     fields_set = payload.model_fields_set
     if "full_name" in fields_set:
@@ -157,7 +300,7 @@ def update_me(
         current_user.phone = payload.phone
     commit_session(session)
     session.refresh(current_user)
-    return serialize_user(current_user)
+    return serialize_user(current_user, settings)
 
 
 @router.post("/email-verification/send", response_model=OtpSendResponse)
@@ -180,7 +323,7 @@ def verify_verification(
 ) -> UserResponse:
     ensure_auth_configured(settings)
     user = verify_email_otp(session, settings, current_user, payload.code)
-    return serialize_user(user)
+    return serialize_user(user, settings)
 
 
 @router.post("/password-reset/request", response_model=MessageResponse)
@@ -225,6 +368,8 @@ def confirm_password_reset(
 @router.post("/two-factor/verify", response_model=TokenResponse)
 def verify_two_factor_login(
     payload: TwoFactorVerifyRequest,
+    request: Request,
+    response: Response,
     session: DatabaseSession,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> TokenResponse:
@@ -232,16 +377,67 @@ def verify_two_factor_login(
     user = verify_two_factor_login_challenge(
         session, settings, payload.challenge_token, payload.code
     )
+    raw_refresh = create_refresh_token_record(
+        session,
+        settings,
+        user,
+        user_agent=request.headers.get("user-agent"),
+    )
+    _set_refresh_cookie(response, settings, raw_refresh)
     return build_token_response(user, settings)
 
 
-@router.post("/two-factor/enable", response_model=UserResponse)
+@router.post("/two-factor/resend", response_model=TwoFactorChallengeResponse)
+def resend_two_factor_login(
+    payload: TwoFactorResendRequest,
+    session: DatabaseSession,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> TwoFactorChallengeResponse:
+    ensure_auth_configured(settings)
+    user, challenge_token, expires_in, delivery_channel = resend_two_factor_login_challenge(
+        session, settings, payload.challenge_token
+    )
+    return TwoFactorChallengeResponse(
+        challenge_token=challenge_token,
+        expires_in=expires_in,
+        delivery_channel=delivery_channel,
+        user=serialize_user(user, settings),
+    )
+
+
+@router.post("/two-factor/enable", response_model=TwoFactorEnableResponse)
 def enable_two_factor_auth(
     current_user: CurrentUser,
     session: DatabaseSession,
-) -> UserResponse:
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> TwoFactorEnableResponse:
+    ensure_auth_configured(settings)
+    if not settings.is_smtp_configured:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Configure SMTP email delivery (MAIL_SERVER/MAIL_USERNAME/MAIL_PASSWORD) "
+                "before enabling email-based two-step verification."
+            ),
+        )
     user = enable_two_factor(session, current_user)
-    return serialize_user(user)
+    codes = generate_two_factor_recovery_codes(session, settings, user)
+    serialized = serialize_user(user, settings)
+    return TwoFactorEnableResponse(
+        **serialized.model_dump(),
+        recovery_codes=codes,
+    )
+
+
+@router.post("/two-factor/recovery-codes", response_model=RecoveryCodesResponse)
+def regenerate_two_factor_recovery_codes(
+    current_user: CurrentUser,
+    session: DatabaseSession,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> RecoveryCodesResponse:
+    ensure_auth_configured(settings)
+    codes = generate_two_factor_recovery_codes(session, settings, current_user)
+    return RecoveryCodesResponse(recovery_codes=codes)
 
 
 @router.post("/two-factor/disable", response_model=UserResponse)
@@ -249,6 +445,7 @@ def disable_two_factor_auth(
     payload: TwoFactorDisableRequest,
     current_user: CurrentUser,
     session: DatabaseSession,
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> UserResponse:
     user = disable_two_factor(session, current_user, payload.password)
-    return serialize_user(user)
+    return serialize_user(user, settings)

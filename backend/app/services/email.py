@@ -7,6 +7,7 @@ import logging
 import smtplib
 from dataclasses import dataclass
 from email.message import EmailMessage as StdEmailMessage
+from email.utils import formatdate, make_msgid
 
 from app.core.config import Settings
 
@@ -123,6 +124,8 @@ def deliver_email(settings: Settings, payload: EmailPayload) -> None:
     msg["Subject"] = payload.subject
     msg["From"] = settings.smtp_from
     msg["To"] = payload.to_email
+    msg["Date"] = formatdate(localtime=True)
+    msg["Message-ID"] = make_msgid()
     msg.set_content(payload.text_body)
     msg.add_alternative(payload.html_body, subtype="html")
 

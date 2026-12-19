@@ -5,6 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel
 
 SignalSeverity = Literal["info", "warning", "critical"]
+ConfidenceLevel = Literal["high", "medium", "low"]
 SignalDomain = Literal[
     "sales", "inventory", "waste", "expenses", "menu", "forecast", "procurement"
 ]
@@ -52,3 +53,28 @@ class RecommendationsResponse(BaseModel):
     end_date: date
     currency: str
     recommendations: list[ActionRecommendation]
+
+
+class AgentSummaryItem(BaseModel):
+    agent: str
+    summary: str
+
+
+class RootCauseFinding(BaseModel):
+    id: str
+    detected_problem: str
+    affected_metric: str
+    supporting_data: str
+    possible_root_causes: list[str]
+    confidence_level: ConfidenceLevel
+    recommended_actions: list[str]
+
+
+class RootCauseAnalysisResponse(BaseModel):
+    restaurant_id: UUID
+    branch_id: UUID | None
+    start_date: date
+    end_date: date
+    currency: str
+    agents: list[AgentSummaryItem]
+    findings: list[RootCauseFinding]

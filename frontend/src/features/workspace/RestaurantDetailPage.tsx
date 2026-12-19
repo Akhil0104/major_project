@@ -10,14 +10,16 @@ import {
   Pencil,
   Plus,
   ShieldCheck,
+  Trash2,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { getBranches } from '../../api/branchApi'
 import { getApiErrorMessage } from '../../api/client'
-import { getRestaurant } from '../../api/restaurantApi'
+import { deleteRestaurant, getRestaurant } from '../../api/restaurantApi'
 import type { Branch, Restaurant } from '../../api/types'
 import {
+  ConfirmationDialog,
   DataTable,
   EmptyState,
   ErrorState,
@@ -53,6 +55,9 @@ function RestaurantDetailPage() {
   const [reloadToken, setReloadToken] = useState(0)
   const [editOpen, setEditOpen] = useState(false)
   const [addBranchOpen, setAddBranchOpen] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
 
   useEffect(() => {
@@ -129,6 +134,23 @@ function RestaurantDetailPage() {
     setDetail(updated)
     setToast(`Updated "${updated.name}".`)
     await refreshRestaurants()
+  }
+
+  async function handleConfirmDelete() {
+    if (!detail || deleting) return
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      await deleteRestaurant(detail.id)
+      setDeleteOpen(false)
+      await refreshRestaurants()
+      navigate('/restaurants', { replace: true })
+    } catch (requestError) {
+      setDeleteOpen(false)
+      setDeleteError(getApiErrorMessage(requestError))
+    } finally {
+      setDeleting(false)
+    }
   }
 
   async function handleBranchCreated(created: Branch) {
@@ -233,10 +255,22 @@ function RestaurantDetailPage() {
                   Manage branches
                 </SecondaryButton>
                 {detail.role === 'owner' && (
-                  <PrimaryButton onClick={() => setEditOpen(true)}>
-                    <Pencil aria-hidden="true" size={16} />
-                    Edit restaurant
-                  </PrimaryButton>
+                  <>
+                    <PrimaryButton onClick={() => setEditOpen(true)}>
+                      <Pencil aria-hidden="true" size={16} />
+                      Edit restaurant
+                    </PrimaryButton>
+                    <SecondaryButton
+                      className="border-red-200 text-bm-critical hover:bg-red-50"
+                      onClick={() => {
+                        setDeleteError(null)
+                        setDeleteOpen(true)
+                      }}
+                    >
+                      <Trash2 aria-hidden="true" size={16} />
+                      Delete restaurant
+                    </SecondaryButton>
+                  </>
                 )}
               </>
             }
@@ -244,6 +278,14 @@ function RestaurantDetailPage() {
             eyebrow="Restaurant operations"
             title={detail.name}
           />
+
+          {deleteError && (
+            <ErrorState
+              message={deleteError}
+              onRetry={() => setDeleteError(null)}
+              title="Could not delete restaurant"
+            />
+          )}
 
           {detail.role !== 'owner' && (
             <div className="rounded-xl border border-bm-border bg-slate-50 px-4 py-3 text-sm text-bm-muted">
@@ -404,6 +446,18 @@ function RestaurantDetailPage() {
             restaurantId={detail.id}
             restaurantName={detail.name}
             restaurantTimezone={detail.timezone}
+          />
+
+          <ConfirmationDialog
+            confirmLabel={deleting ? 'Deleting...' : 'Delete restaurant'}
+            destructive
+            message={`Permanently delete "${detail.name}" and all of its branches, menu items, sales, inventory, purchases, and analytics records?`}
+            onCancel={() => {
+              if (!deleting) setDeleteOpen(false)
+            }}
+            onConfirm={() => void handleConfirmDelete()}
+            open={deleteOpen}
+            title="Delete restaurant"
           />
         </>
       )}

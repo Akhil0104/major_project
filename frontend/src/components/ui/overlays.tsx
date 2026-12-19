@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence } from 'framer-motion'
 import { AlertTriangle, X } from 'lucide-react'
-import { BIZMIND_EASE } from '../motionConfig'
 import { PrimaryButton, SecondaryButton } from './buttons'
 
 type ModalProps = {
@@ -33,6 +32,8 @@ export function Modal({
   useEffect(() => {
     if (!open) return
     const previousFocus = document.activeElement
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
     dialogRef.current?.focus()
 
     function handleKeyDown(event: KeyboardEvent) {
@@ -73,6 +74,7 @@ export function Modal({
     document.addEventListener('keydown', handleKeyDown)
     return () => {
       document.removeEventListener('keydown', handleKeyDown)
+      document.body.style.overflow = previousOverflow
       if (previousFocus instanceof HTMLElement) previousFocus.focus()
     }
   }, [open])
@@ -80,29 +82,21 @@ export function Modal({
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
-          <motion.button
-            animate={{ opacity: 1 }}
+        <div className="bm-operation-overlay fixed inset-0 z-[70] flex justify-end p-4">
+          <button
             aria-label="Close dialog"
-            className="absolute inset-0 bg-bm-navy-950/55"
-            exit={{ opacity: 0 }}
-            initial={{ opacity: 0 }}
+            className="bm-operation-backdrop absolute inset-0 bg-bm-navy-950/55"
             onClick={onClose}
-            transition={{ duration: 0.14, ease: BIZMIND_EASE }}
             type="button"
           />
-          <motion.div
-            animate={{ opacity: 1, scale: 1 }}
+          <div
             aria-labelledby={titleId}
             aria-describedby={description ? descriptionId : undefined}
             aria-modal="true"
-            className="relative z-10 max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-bm-border bg-white shadow-2xl"
-            exit={{ opacity: 0, scale: 0.97 }}
-            initial={{ opacity: 0, scale: 0.97 }}
+            className="bm-operation-drawer relative z-10 h-[calc(100dvh-2rem)] w-full max-w-xl overflow-y-auto rounded-2xl border border-bm-border bg-white shadow-2xl"
             ref={dialogRef}
             role="dialog"
             tabIndex={-1}
-            transition={{ duration: 0.16, ease: BIZMIND_EASE }}
           >
             <div className="flex items-start justify-between gap-4 border-b border-bm-border px-5 py-4 sm:px-6">
               <div>
@@ -130,7 +124,7 @@ export function Modal({
                 {footer}
               </div>
             )}
-          </motion.div>
+          </div>
         </div>
       )}
     </AnimatePresence>

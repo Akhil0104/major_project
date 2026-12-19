@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.db.models import Branch, Ingredient, Restaurant, WasteRecord
 from app.db.session import commit_session
 from app.schemas.waste import (
+    WasteCategorySummaryItem,
     WasteRecordCreate,
     WasteRecordResponse,
     WasteResponse,
@@ -73,6 +74,7 @@ def create_waste_entry(
         quantity=_quantize(payload.quantity),
         unit=payload.unit,
         reason=payload.reason,
+        waste_category=payload.waste_category,
     )
     session.add(record)
     session.flush()
@@ -117,6 +119,7 @@ def create_waste_entry(
         quantity=record.quantity,
         unit=record.unit,
         reason=record.reason,
+        waste_category=record.waste_category,  # type: ignore[arg-type]
         branch_id=record.branch_id,
         branch_name=branch_name,
         ingredient_id=record.ingredient_id,
@@ -186,6 +189,7 @@ def list_waste_records(
             quantity=rec.quantity,
             unit=rec.unit,
             reason=rec.reason,
+            waste_category=rec.waste_category,  # type: ignore[arg-type]
             estimated_cost=_quantize(rec.quantity * unit_cost) if unit_cost is not None else None,
             created_at=rec.created_at,
         )
@@ -258,6 +262,31 @@ def calculate_waste_summary(
         )
         for item_name, unit, quantity, count in rows
     ]
+    cat_rows = session.execute(
+        select(
+            WasteRecord.waste_category,
+            func.sum(WasteRecord.quantity),
+            func.coalesce(func.sum(WasteRecord.quantity * Ingredient.unit_cost), Decimal("0")),
+            func.count(WasteRecord.id),
+        )
+        .outerjoin(
+            Ingredient,
+            (Ingredient.id == WasteRecord.ingredient_id)
+            & (Ingredient.restaurant_id == WasteRecord.restaurant_id),
+        )
+        .where(*conditions)
+        .group_by(WasteRecord.waste_category)
+        .order_by(WasteRecord.waste_category)
+    ).all()
+    by_category = [
+        WasteCategorySummaryItem(
+            waste_category=str(cat),
+            wasted_quantity=qty,
+            waste_cost=_quantize(cost or Decimal("0")),
+            record_count=cnt,
+        )
+        for cat, qty, cost, cnt in cat_rows
+    ]
     return WasteSummaryResponse(
         restaurant_id=restaurant_id,
         branch_id=branch_id,
@@ -266,4 +295,5 @@ def calculate_waste_summary(
         end_date=end_date,
         total_waste_cost=_quantize(total_cost or Decimal("0")),
         items=items,
+        by_category=by_category,
     )

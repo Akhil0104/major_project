@@ -49,6 +49,7 @@ import {
   Modal,
   PageHeader,
   PrimaryButton,
+  RoleBanner,
   SecondaryButton,
   StatCard,
   StatusBadge,
@@ -60,6 +61,7 @@ import {
   disableTwoFactor,
   enableTwoFactor,
   fetchCurrentUser,
+  regenerateRecoveryCodes,
   sendEmailVerification,
   updateProfile,
   verifyEmailCode,
@@ -137,6 +139,7 @@ export function ProfilePage() {
   const [disableModalOpen, setDisableModalOpen] = useState(false)
   const [disablePassword, setDisablePassword] = useState('')
   const [disableError, setDisableError] = useState<string | null>(null)
+  const [recoveryCodes, setRecoveryCodes] = useState<string[]>([])
 
   const [editingProfile, setEditingProfile] = useState(false)
   const [profileFullName, setProfileFullName] = useState(user?.full_name ?? '')
@@ -241,7 +244,22 @@ export function ProfilePage() {
     try {
       const updated = await enableTwoFactor()
       updateUser?.(updated)
+      setRecoveryCodes(updated.recovery_codes ?? [])
       setToast('Two-step verification enabled.')
+    } catch (requestError) {
+      setSecurityError(getApiErrorMessage(requestError))
+    } finally {
+      setSecurityBusy(false)
+    }
+  }
+
+  async function handleRegenerateRecoveryCodes() {
+    setSecurityError(null)
+    setSecurityBusy(true)
+    try {
+      const res = await regenerateRecoveryCodes()
+      setRecoveryCodes(res.recovery_codes)
+      setToast('Generated 8 new backup recovery codes.')
     } catch (requestError) {
       setSecurityError(getApiErrorMessage(requestError))
     } finally {
@@ -259,6 +277,7 @@ export function ProfilePage() {
       updateUser?.(updated)
       setDisableModalOpen(false)
       setDisablePassword('')
+      setRecoveryCodes([])
       setToast('Two-step verification disabled.')
     } catch (requestError) {
       setDisableError(getApiErrorMessage(requestError))
@@ -328,6 +347,10 @@ export function ProfilePage() {
         eyebrow="Administration"
         title="Profile"
       />
+
+      <RoleBanner role={restaurant.role}>
+        Account and security actions are available to every signed-in role.
+      </RoleBanner>
 
       {toast && <ToastNotification message={toast} onDismiss={() => setToast(null)} tone="success" />}
 
@@ -418,7 +441,7 @@ export function ProfilePage() {
               </dl>
             )}
             <p className="mt-4 text-xs leading-5 text-bm-muted">
-              Credentials stay in browser memory and are cleared when the tab reloads. Raw tokens are never exposed.
+              Sessions renew automatically using rotating HttpOnly cookies. Raw tokens are never exposed.
             </p>
           </InteractiveCard>
         </StaggerItem>
@@ -530,22 +553,31 @@ export function ProfilePage() {
             <p className="mt-2 text-xs leading-5 text-bm-muted">
               Requires a single-use email verification code after your password before issuing a workspace access token.
             </p>
-            <div className="mt-4">
+            <div className="mt-4 space-y-3">
               {twoFactorEnabled ? (
-                <SecondaryButton
-                  disabled={securityBusy}
-                  onClick={() => {
-                    setDisableError(null)
-                    setDisablePassword('')
-                    setDisableModalOpen(true)
-                  }}
-                  type="button"
-                >
-                  Disable two-step verification
-                </SecondaryButton>
+                <div className="flex flex-wrap gap-2">
+                  <SecondaryButton
+                    disabled={securityBusy}
+                    onClick={() => void handleRegenerateRecoveryCodes()}
+                    type="button"
+                  >
+                    Regenerate recovery codes
+                  </SecondaryButton>
+                  <SecondaryButton
+                    disabled={securityBusy}
+                    onClick={() => {
+                      setDisableError(null)
+                      setDisablePassword('')
+                      setDisableModalOpen(true)
+                    }}
+                    type="button"
+                  >
+                    Disable two-step verification
+                  </SecondaryButton>
+                </div>
               ) : (
                 <PrimaryButton
-                  disabled={securityBusy || !emailVerified}
+                  disabled={securityBusy || !emailVerified || user?.smtp_configured === false}
                   onClick={() => void handleEnableTwoFactor()}
                   type="button"
                 >
@@ -556,6 +588,34 @@ export function ProfilePage() {
                 <p className="mt-2 text-[11px] text-bm-muted">
                   Verify your email address first to enable two-step verification.
                 </p>
+              )}
+              {user?.smtp_configured === false && !twoFactorEnabled && (
+                <p className="mt-2 text-[11px] text-amber-800">
+                  SMTP email delivery is not configured on the server; configure MAIL_SERVER / MAIL_USERNAME / MAIL_PASSWORD before enabling two-step verification.
+                </p>
+              )}
+              {recoveryCodes.length > 0 && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-semibold text-amber-950">
+                      Save your backup recovery codes (shown once)
+                    </p>
+                    <button
+                      className="text-[11px] font-semibold text-amber-900 hover:underline"
+                      onClick={() => setRecoveryCodes([])}
+                      type="button"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-1.5 font-mono text-[11px] text-amber-950">
+                    {recoveryCodes.map((code) => (
+                      <span className="rounded bg-white px-2 py-1 text-center shadow-sm" key={code}>
+                        {code}
+                      </span>
+                    ))}
+                  </div>
+                </div>
               )}
             </div>
           </div>
@@ -812,6 +872,12 @@ export function UsersPage() {
         title="Users & roles"
       />
 
+      <RoleBanner role={restaurant.role}>
+        {isOwner
+          ? 'Owner controls are active for team authorization and role changes.'
+          : 'Read-only role definitions are shown; only owners can manage memberships.'}
+      </RoleBanner>
+
       {toast && (
         <ToastNotification
           message={toast.message}
@@ -1060,6 +1126,12 @@ export function NotificationsPage() {
         eyebrow="Administration"
         title="Notifications"
       />
+
+      <RoleBanner role={restaurant.role}>
+        {canViewStockAlerts
+          ? 'Operational alert and read-status actions are available.'
+          : 'Analysts can inspect intelligence signals; stock-alert mutation actions are owner/manager only.'}
+      </RoleBanner>
 
       <p className="rounded-xl border border-bm-border bg-slate-50 px-4 py-2.5 text-xs text-bm-muted">
         No notification inbox configured on the backend — showing real operational signals generated from your verified sales, inventory, waste, and procurement records.
@@ -1513,6 +1585,12 @@ export function SettingsPage() {
         title="Settings"
       />
 
+      <RoleBanner role={restaurant.role}>
+        {restaurant.role === 'owner'
+          ? 'Owner configuration controls are active.'
+          : 'Configuration is read-only; branch and readiness information remains inspectable.'}
+      </RoleBanner>
+
       {toast && <ToastNotification message={toast} onDismiss={() => setToast(null)} tone="success" />}
 
       <StaggerContainer className="grid gap-4 lg:grid-cols-2">
@@ -1561,6 +1639,28 @@ export function SettingsPage() {
           )}
         </StaggerItem>
       </StaggerContainer>
+
+      <section className="rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="flex size-10 items-center justify-center rounded-xl bg-bm-blue-100 text-bm-blue-700">
+              <ShieldCheck aria-hidden="true" size={20} />
+            </span>
+            <div>
+              <h2 className="text-base font-semibold text-bm-text">Security &amp; Two-Step Verification</h2>
+              <p className="text-xs text-bm-muted">
+                Manage email verification, two-step login OTPs, and backup recovery codes in your account profile.
+              </p>
+            </div>
+          </div>
+          <Link
+            className="inline-flex items-center gap-1.5 rounded-xl border border-bm-border bg-slate-50 px-3.5 py-2 text-xs font-semibold text-bm-blue-700 transition hover:bg-bm-blue-50"
+            to="/profile"
+          >
+            Manage Two-Step Verification
+          </Link>
+        </div>
+      </section>
 
       <section className="rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">

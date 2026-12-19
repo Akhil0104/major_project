@@ -20,6 +20,14 @@ vi.mock('../../api/branchApi', () => ({
   updateBranch: vi.fn(),
 }))
 
+vi.mock('../../features/dashboard/DashboardPage', () => ({
+  default: () => <div>Analyst dashboard view</div>,
+}))
+
+vi.mock('../../features/analytics/AnalyticsPage', () => ({
+  default: () => <div>Analytics view</div>,
+}))
+
 const authValue: AuthContextValue = {
   token: 'test-token',
   user: { id: 'user-1', email: 'member@example.com' },
@@ -89,14 +97,14 @@ it('shows manager navigation and blocks restricted /users and /settings URLs', a
   expect(screen.queryByRole('link', { name: 'Settings' })).toBeNull()
 })
 
-it('shows analyst navigation and blocks restricted /inventory and /users URLs', async () => {
+it('shows analyst navigation and blocks restricted /settings and /users URLs', async () => {
   vi.mocked(getRestaurants).mockResolvedValue([
     { id: 'r-1', name: 'Analytics Hub', timezone: 'UTC', currency: 'USD', role: 'analyst' },
   ])
 
   render(
     <AuthContext.Provider value={authValue}>
-      <MemoryRouter initialEntries={['/inventory']}>
+      <MemoryRouter initialEntries={['/settings']}>
         <ApplicationRoutes />
       </MemoryRouter>
     </AuthContext.Provider>,
@@ -106,6 +114,51 @@ it('shows analyst navigation and blocks restricted /inventory and /users URLs', 
   expect(screen.getAllByText('ANALYST').length).toBeGreaterThan(0)
   expect(screen.getByRole('link', { name: 'Sales Overview' })).toBeTruthy()
   expect(screen.getByRole('link', { name: 'Analytics' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Demand Forecasting' })).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Reports' })).toBeTruthy()
   expect(screen.queryByRole('link', { name: 'Inventory' })).toBeNull()
   expect(screen.queryByRole('link', { name: 'Users & Roles' })).toBeNull()
+})
+
+it('allows analyst direct dashboard and analytics route entry', async () => {
+  vi.mocked(getRestaurants).mockResolvedValue([
+    { id: 'r-1', name: 'Analytics Hub', timezone: 'UTC', currency: 'USD', role: 'analyst' },
+  ])
+
+  const dashboard = render(
+    <AuthContext.Provider value={authValue}>
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <ApplicationRoutes />
+      </MemoryRouter>
+    </AuthContext.Provider>,
+  )
+
+  expect(await screen.findByText('Analyst dashboard view')).toBeTruthy()
+  dashboard.unmount()
+
+  render(
+    <AuthContext.Provider value={authValue}>
+      <MemoryRouter initialEntries={['/analytics']}>
+        <ApplicationRoutes />
+      </MemoryRouter>
+    </AuthContext.Provider>,
+  )
+
+  expect(await screen.findByText('Analytics view')).toBeTruthy()
+})
+
+it('allows manager direct analytics route entry', async () => {
+  vi.mocked(getRestaurants).mockResolvedValue([
+    { id: 'r-1', name: 'Ops Kitchen', timezone: 'UTC', currency: 'USD', role: 'manager' },
+  ])
+
+  render(
+    <AuthContext.Provider value={authValue}>
+      <MemoryRouter initialEntries={['/analytics']}>
+        <ApplicationRoutes />
+      </MemoryRouter>
+    </AuthContext.Provider>,
+  )
+
+  expect(await screen.findByText('Analytics view')).toBeTruthy()
 })

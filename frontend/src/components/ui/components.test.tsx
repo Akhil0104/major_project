@@ -52,6 +52,9 @@ it('closes a modal on Escape and supports accessible pagination controls', () =>
   )
 
   expect(screen.getByRole('dialog', { name: 'Confirm update' })).toBeTruthy()
+  expect(screen.getByRole('dialog', { name: 'Confirm update' }).classList).toContain(
+    'bm-operation-drawer',
+  )
   fireEvent.keyDown(document, { key: 'Escape' })
   expect(onClose).toHaveBeenCalledOnce()
 

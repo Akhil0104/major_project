@@ -8,7 +8,13 @@ import {
   getWasteRecords,
   getWasteSummary,
 } from '../../api/intelligenceApi'
-import type { Ingredient, WastePredictions, WasteRecordItem, WasteSummary } from '../../api/types'
+import type {
+  Ingredient,
+  WasteCategory,
+  WastePredictions,
+  WasteRecordItem,
+  WasteSummary,
+} from '../../api/types'
 import { formatMoney } from '../menu/menuEngineering'
 import { recentDateRange } from '../shared/dateRange'
 import { useWorkspace } from '../workspace/useWorkspace'
@@ -25,12 +31,13 @@ function WastePage() {
     [branches],
   )
 
+  const branchScopeKey = `${restaurant.id}:${selectedBranchId}`
   const [branchSelection, setBranchSelection] = useState<{ syncKey: string; value: string }>({
-    syncKey: selectedBranchId,
+    syncKey: branchScopeKey,
     value: selectedBranchId || 'all',
   })
   const branchFilter =
-    branchSelection.syncKey === selectedBranchId
+    branchSelection.syncKey === branchScopeKey
       ? branchSelection.value
       : selectedBranchId || 'all'
   const activeBranchParam = branchFilter !== 'all' ? branchFilter : undefined
@@ -48,6 +55,7 @@ function WastePage() {
   const [discardedQuantity, setDiscardedQuantity] = useState('')
   const [unit, setUnit] = useState('')
   const [reason, setReason] = useState('')
+  const [wasteCategory, setWasteCategory] = useState<WasteCategory>('over_preparation')
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -113,6 +121,7 @@ function WastePage() {
         quantity,
         unit,
         reason,
+        waste_category: wasteCategory,
         branch_id: entryBranchId || null,
         ingredient_id: ingredientId || null,
       })
@@ -260,17 +269,35 @@ function WastePage() {
               />
             </label>
           </div>
-          <label className="block text-sm font-medium text-slate-700">
-            Reason
-            <input
-              className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2.5"
-              maxLength={64}
-              onChange={(event) => setReason(event.target.value)}
-              placeholder="spoilage, over-preparation"
-              required
-              value={reason}
-            />
-          </label>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <label className="block text-sm font-medium text-slate-700">
+              Waste category
+              <select
+                className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2.5"
+                disabled={!canManage}
+                onChange={(event) => setWasteCategory(event.target.value as WasteCategory)}
+                value={wasteCategory}
+              >
+                <option value="over_preparation">Over-preparation</option>
+                <option value="expired">Expired</option>
+                <option value="spoilage">Spoilage</option>
+                <option value="preparation_mistakes">Preparation mistakes</option>
+                <option value="damaged">Damaged</option>
+                <option value="unsold">Unsold</option>
+              </select>
+            </label>
+            <label className="block text-sm font-medium text-slate-700">
+              Reason
+              <input
+                className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2.5"
+                maxLength={64}
+                onChange={(event) => setReason(event.target.value)}
+                placeholder="e.g. evening batch unsold"
+                required
+                value={reason}
+              />
+            </label>
+          </div>
           {error && <p className="text-sm text-red-700" role="alert">{error}</p>}
           {saved && <p className="text-sm text-emerald-800" role="status">Waste record saved.</p>}
           <button
@@ -310,7 +337,7 @@ function WastePage() {
       </section>
 
       <section>
-        <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="bm-operation-toolbar flex flex-wrap items-end justify-between gap-3 p-4">
           <div>
             <h3 className="text-lg font-semibold text-slate-900">Observed waste · last 30 days</h3>
             {summary?.total_waste_cost !== undefined && summary.currency && (
@@ -327,7 +354,7 @@ function WastePage() {
               aria-label="Filter waste by branch"
               className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700"
               onChange={(event) =>
-                setBranchSelection({ syncKey: selectedBranchId, value: event.target.value })
+                setBranchSelection({ syncKey: branchScopeKey, value: event.target.value })
               }
               value={branchFilter}
             >
@@ -344,6 +371,23 @@ function WastePage() {
           </div>
         </div>
         <p className="mt-2 text-sm text-slate-500">{startDate} through {endDate}</p>
+        {summary?.by_category && summary.by_category.length > 0 && (
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            {summary.by_category.map((cat) => (
+              <div className="rounded-xl border border-slate-200 bg-white px-4 py-3" key={cat.waste_category}>
+                <p className="text-xs font-medium capitalize text-slate-500">
+                  {cat.waste_category.replace(/_/g, ' ')}
+                </p>
+                <p className="mt-1 text-base font-semibold text-slate-900">
+                  {summary.currency ? formatMoney(summary.currency, cat.waste_cost) : cat.waste_cost}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {cat.wasted_quantity} units · {cat.record_count} entries
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
         <div className="mt-5 overflow-x-auto rounded-2xl border border-slate-200 bg-white">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">

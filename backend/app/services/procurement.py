@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import (
     Branch,
+    Expense,
     Ingredient,
     InventoryTransaction,
     PurchaseOrder,
@@ -42,9 +43,11 @@ from app.services.inventory import apply_stock_movement
 MONEY_QUANT = Decimal("0.0001")
 VALID_PO_STATUSES = {
     "draft",
+    "pending_approval",
     "approved",
     "rejected",
     "submitted",
+    "ordered",
     "partially_received",
     "received",
     "cancelled",
@@ -211,6 +214,7 @@ def _serialize_purchase_order(
                 remaining_quantity=remaining_qty,
             )
         )
+    tax_amt = _quantize(po.tax_amount or Decimal("0"))
     return PurchaseOrderResponse(
         id=po.id,
         restaurant_id=po.restaurant_id,
@@ -218,6 +222,8 @@ def _serialize_purchase_order(
         supplier_id=po.supplier_id,
         status=po.status,  # type: ignore[arg-type]
         currency=po.currency,
+        tax_amount=tax_amt,
+        payment_status=po.payment_status,  # type: ignore[arg-type]
         ordered_at=po.ordered_at,
         expected_at=po.expected_at,
         received_at=po.received_at,
@@ -230,6 +236,7 @@ def _serialize_purchase_order(
         branch_name=branch_name,
         supplier_name=supplier_name,
         total_ordered_cost=_quantize(total_cost),
+        total_amount=_quantize(total_cost + tax_amt),
     )
 
 
@@ -406,6 +413,8 @@ def create_purchase_order_record(
         created_by_id=user_id,
         status="draft",
         currency=restaurant.currency,
+        tax_amount=_quantize(payload.tax_amount),
+        payment_status=payload.payment_status,
         ordered_at=now,
         expected_at=payload.expected_at,
         notes=payload.notes,
@@ -446,6 +455,46 @@ def create_purchase_order_record(
     return get_purchase_order_detail(session, restaurant_id, po.id)
 
 
+def request_approval_purchase_order_record(
+    session: Session,
+    restaurant_id: UUID,
+    po_id: UUID,
+    *,
+    actor_id: UUID,
+    actor_email: str | None = None,
+) -> PurchaseOrderResponse:
+    """Move a draft purchase order to pending_approval without modifying stock."""
+    po = session.scalar(
+        select(PurchaseOrder)
+        .where(PurchaseOrder.id == po_id, PurchaseOrder.restaurant_id == restaurant_id)
+        .with_for_update()
+    )
+    if po is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Purchase order was not found.",
+        )
+    if po.status != "draft":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only draft purchase orders can be sent for approval.",
+        )
+    po.status = "pending_approval"
+    po.updated_at = datetime.now(UTC)
+    record_audit_event(
+        session,
+        restaurant_id=restaurant_id,
+        actor_id=actor_id,
+        actor_email=actor_email,
+        entity_type="purchase_order",
+        entity_id=po.id,
+        action="request_approval",
+        changes=None,
+    )
+    commit_session(session)
+    return get_purchase_order_detail(session, restaurant_id, po.id)
+
+
 def submit_purchase_order_record(
     session: Session,
     restaurant_id: UUID,
@@ -465,7 +514,7 @@ def submit_purchase_order_record(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Purchase order was not found.",
         )
-    if po.status not in {"draft", "approved"}:
+    if po.status not in {"draft", "approved", "ordered"}:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Only draft or approved purchase orders can be submitted.",
@@ -504,10 +553,13 @@ def cancel_purchase_order_record(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Purchase order was not found.",
         )
-    if po.status not in {"draft", "approved", "submitted"}:
+    if po.status not in {"draft", "pending_approval", "approved", "submitted", "ordered"}:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Only draft, approved, or submitted purchase orders can be cancelled.",
+            detail=(
+                "Only draft, pending approval, approved, or submitted purchase orders "
+                "can be cancelled."
+            ),
         )
     po.status = "cancelled"
     po.updated_at = datetime.now(UTC)
@@ -545,10 +597,12 @@ def receive_purchase_order_items(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Purchase order was not found.",
         )
-    if po.status not in {"submitted", "partially_received"}:
+    if po.status not in {"submitted", "ordered", "partially_received"}:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Only submitted or partially received purchase orders can be received.",
+            detail=(
+                "Only submitted, ordered, or partially received purchase orders can be received."
+            ),
         )
 
     po_items = list(
@@ -584,6 +638,7 @@ def receive_purchase_order_items(
                 ),
             )
 
+    receipt_expense_total = Decimal("0")
     for req_line in payload.items:
         po_item = po_item_map[req_line.purchase_order_item_id]
         apply_stock_movement(
@@ -600,6 +655,7 @@ def receive_purchase_order_items(
         received_map[po_item.id] = received_map.get(po_item.id, Decimal("0")) + (
             req_line.quantity_received
         )
+        receipt_expense_total += req_line.quantity_received * po_item.unit_cost
 
     all_received = all(
         received_map.get(item.id, Decimal("0")) >= item.quantity_ordered for item in po_items
@@ -608,7 +664,33 @@ def receive_purchase_order_items(
     po.status = "received" if all_received else "partially_received"
     if all_received:
         po.received_at = now
+        if po.tax_amount and po.tax_amount > 0:
+            existing_po_expense_tax = session.scalar(
+                select(Expense.id).where(
+                    Expense.restaurant_id == restaurant_id,
+                    Expense.purchase_order_id == po.id,
+                    Expense.voided_at.is_(None),
+                )
+            )
+            if existing_po_expense_tax is None:
+                receipt_expense_total += po.tax_amount
     po.updated_at = now
+
+    if receipt_expense_total > 0:
+        session.add(
+            Expense(
+                restaurant_id=restaurant_id,
+                branch_id=po.branch_id,
+                created_by_id=actor_id,
+                category="Ingredients & Procurement",
+                amount=_quantize(receipt_expense_total),
+                currency=po.currency,
+                expense_date=now.date(),
+                description=f"Procurement stock receipt for PO #{str(po.id)[:8]}",
+                receipt_reference=f"PO:{str(po.id)[:8]}",
+                purchase_order_id=po.id,
+            )
+        )
 
     record_audit_event(
         session,
@@ -908,7 +990,12 @@ def update_purchase_order_record(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Purchase order was not found.",
         )
-    if po.status != "draft":
+    only_payment_update = (
+        payload.model_fields_set == {"payment_status"}
+        and payload.payment_status is not None
+        and po.status not in {"rejected", "cancelled"}
+    )
+    if po.status != "draft" and not only_payment_update:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Only draft purchase orders can be edited.",
@@ -916,6 +1003,10 @@ def update_purchase_order_record(
 
     if "expected_at" in payload.model_fields_set:
         po.expected_at = payload.expected_at
+    if "tax_amount" in payload.model_fields_set and payload.tax_amount is not None:
+        po.tax_amount = _quantize(payload.tax_amount)
+    if "payment_status" in payload.model_fields_set and payload.payment_status is not None:
+        po.payment_status = payload.payment_status
     if "notes" in payload.model_fields_set:
         po.notes = payload.notes
 
@@ -989,10 +1080,10 @@ def approve_purchase_order_record(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Purchase order was not found.",
         )
-    if po.status != "draft":
+    if po.status not in {"draft", "pending_approval"}:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Only draft purchase orders can be approved.",
+            detail="Only draft or pending-approval purchase orders can be approved.",
         )
     now = datetime.now(UTC)
     po.status = "approved"
@@ -1033,10 +1124,10 @@ def reject_purchase_order_record(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Purchase order was not found.",
         )
-    if po.status != "draft":
+    if po.status not in {"draft", "pending_approval"}:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Only draft purchase orders can be rejected.",
+            detail="Only draft or pending-approval purchase orders can be rejected.",
         )
     now = datetime.now(UTC)
     po.status = "rejected"

@@ -15,6 +15,7 @@ class CopilotRequest(BaseModel):
     start_date: date
     end_date: date
     branch_id: UUID | None = None
+    current_page: str | None = Field(default=None, max_length=120)
     history: list[CopilotMessage] = Field(default_factory=list, max_length=8)
 
     @field_validator("question")
@@ -34,6 +35,10 @@ class CopilotRequest(BaseModel):
         return self
 
 
+class GlobalCopilotRequest(CopilotRequest):
+    restaurant_id: UUID | None = None
+
+
 class CopilotSource(BaseModel):
     record_type: str
     start_date: date
@@ -44,7 +49,15 @@ class CopilotSource(BaseModel):
     domains: list[str] = Field(default_factory=list)
 
 
+class CopilotActionLink(BaseModel):
+    label: str
+    path: str
+    description: str = ""
+
+
 class CopilotResponse(BaseModel):
     answer: str
     source: CopilotSource
     restaurant_id: UUID
+    actions: list[CopilotActionLink] = Field(default_factory=list)
+    faq_sources: list[str] = Field(default_factory=list)

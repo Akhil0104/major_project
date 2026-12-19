@@ -50,12 +50,13 @@ function ExpensesPage() {
   const [preset, setPreset] = useState<DateRangePreset>(dateRangePreset)
   const { current } = useMemo(() => dashboardDateRanges(preset), [preset])
 
+  const branchScopeKey = `${restaurant.id}:${selectedBranchId}`
   const [branchSelection, setBranchSelection] = useState<{ syncKey: string; value: string }>({
-    syncKey: selectedBranchId,
+    syncKey: branchScopeKey,
     value: selectedBranchId || 'all',
   })
   const branchFilter =
-    branchSelection.syncKey === selectedBranchId
+    branchSelection.syncKey === branchScopeKey
       ? branchSelection.value
       : selectedBranchId || 'all'
   const activeBranchParam = branchFilter !== 'all' ? branchFilter : undefined
@@ -273,6 +274,16 @@ function ExpensesPage() {
     <div className="space-y-6">
       {toast && <ToastNotification message={toast} onDismiss={() => setToast(null)} tone="success" />}
 
+      {!canManage && (
+        <div
+          className="rounded-xl border border-bm-border bg-slate-50 px-4 py-3 text-sm text-bm-muted"
+          role="status"
+        >
+          Read-only access: your role can inspect expense records, but only owners and managers can
+          create, edit, or void expenses.
+        </div>
+      )}
+
       <PageHeader
         actions={
           <div className="flex flex-wrap gap-2">
@@ -354,11 +365,11 @@ function ExpensesPage() {
           </StaggerContainer>
 
           <section className="rounded-2xl border border-bm-border bg-white p-5 shadow-bm-card">
-            <div className="mb-4 flex flex-wrap items-end gap-3">
+            <div className="bm-operation-toolbar mb-4 flex flex-wrap items-end gap-3 p-4">
               <DateRangeSelector onChange={setPreset} value={preset} />
               <FilterDropdown
                 label="Branch"
-                onChange={(value) => setBranchSelection({ syncKey: selectedBranchId, value })}
+                onChange={(value) => setBranchSelection({ syncKey: branchScopeKey, value })}
                 options={[
                   { value: 'all', label: 'All branches' },
                   ...branches.map((branch) => ({

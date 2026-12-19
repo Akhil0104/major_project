@@ -2,7 +2,7 @@ from uuid import UUID
 
 from fastapi.testclient import TestClient
 
-from app.db.models import RestaurantMembership
+from app.db.models import Branch, MenuCategory, MenuItem, Restaurant, RestaurantMembership, Supplier
 from app.db.session import get_db
 from app.main import app
 
@@ -195,3 +195,92 @@ def test_restaurant_update_authorization_and_validation(client: TestClient) -> N
         ).status_code
         == 422
     )
+
+
+def test_restaurant_delete_authorization_and_complete_cascade(client: TestClient) -> None:
+    owner = register(client, "del-owner@example.com")
+    manager = register(client, "del-manager@example.com")
+    analyst = register(client, "del-analyst@example.com")
+    outsider = register(client, "del-outsider@example.com")
+
+    owner_headers = {"Authorization": f"Bearer {owner['access_token']}"}
+    created = client.post(
+        "/api/v1/restaurants",
+        headers=owner_headers,
+        json={"name": "Delete Me Bistro", "timezone": "Asia/Kolkata", "currency": "INR"},
+    )
+    assert created.status_code == 201
+    restaurant_id = created.json()["id"]
+
+    add_membership(manager["user"]["id"], restaurant_id, "manager")
+    add_membership(analyst["user"]["id"], restaurant_id, "analyst")
+
+    # Seed related records with RESTRICT FKs (branch, category, item, supplier)
+    session_gen = app.dependency_overrides[get_db]()
+    session = next(session_gen)
+    try:
+        rid = UUID(restaurant_id)
+        session.add(Branch(restaurant_id=rid, name="Main Branch"))
+        cat = MenuCategory(restaurant_id=rid, name="Mains")
+        session.add(cat)
+        session.flush()
+        session.add(
+            MenuItem(
+                restaurant_id=rid,
+                category_id=cat.id,
+                name="Paneer Curry",
+                selling_price="250.00",
+            )
+        )
+        session.add(Supplier(restaurant_id=rid, name="Local Dairy"))
+        session.commit()
+    finally:
+        session_gen.close()
+
+    assert (
+        client.delete(f"/api/v1/restaurants/{restaurant_id}").status_code == 401
+    )
+    for non_owner in (manager, analyst):
+        assert (
+            client.delete(
+                f"/api/v1/restaurants/{restaurant_id}",
+                headers={"Authorization": f"Bearer {non_owner['access_token']}"},
+            ).status_code
+            == 403
+        )
+    assert (
+        client.delete(
+            f"/api/v1/restaurants/{restaurant_id}",
+            headers={"Authorization": f"Bearer {outsider['access_token']}"},
+        ).status_code
+        == 404
+    )
+
+    deleted = client.delete(
+        f"/api/v1/restaurants/{restaurant_id}",
+        headers=owner_headers,
+    )
+    assert deleted.status_code == 204
+
+    assert (
+        client.get(
+            f"/api/v1/restaurants/{restaurant_id}",
+            headers=owner_headers,
+        ).status_code
+        == 404
+    )
+    assert client.get("/api/v1/restaurants", headers=owner_headers).json() == []
+    assert (
+        client.get(
+            "/api/v1/restaurants",
+            headers={"Authorization": f"Bearer {manager['access_token']}"},
+        ).json()
+        == []
+    )
+
+    session_gen = app.dependency_overrides[get_db]()
+    session = next(session_gen)
+    try:
+        assert session.get(Restaurant, UUID(restaurant_id)) is None
+    finally:
+        session_gen.close()

@@ -1,5 +1,5 @@
 import { apiClient } from '../../api/client'
-import type { LoginResponse, TokenResponse, User } from '../../api/types'
+import type { LoginResponse, TokenResponse, TwoFactorEnableResponse, User } from '../../api/types'
 
 export async function authenticate(
   email: string,
@@ -81,8 +81,31 @@ export async function verifyTwoFactorCode(
   return response.data
 }
 
-export async function enableTwoFactor(): Promise<User> {
-  const response = await apiClient.post<User>('/auth/two-factor/enable')
+export async function resendTwoFactorCode(challengeToken: string): Promise<LoginResponse> {
+  const response = await apiClient.post<LoginResponse>('/auth/two-factor/resend', {
+    challenge_token: challengeToken,
+  })
+  return response.data
+}
+
+export async function refreshSession(): Promise<TokenResponse> {
+  const response = await apiClient.post<TokenResponse>('/auth/refresh')
+  return response.data
+}
+
+export async function logoutSession(): Promise<void> {
+  await apiClient.post('/auth/logout')
+}
+
+export async function enableTwoFactor(): Promise<TwoFactorEnableResponse> {
+  const response = await apiClient.post<TwoFactorEnableResponse>('/auth/two-factor/enable')
+  return response.data
+}
+
+export async function regenerateRecoveryCodes(): Promise<{ recovery_codes: string[] }> {
+  const response = await apiClient.post<{ recovery_codes: string[] }>(
+    '/auth/two-factor/recovery-codes',
+  )
   return response.data
 }
 

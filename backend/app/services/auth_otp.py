@@ -4,17 +4,19 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 import secrets
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 from fastapi import HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.db.models import AuthOtpChallenge, User
+from app.db.models import AuthOtpChallenge, TwoFactorRecoveryCode, User
 from app.db.session import commit_session
-from app.services.auth import hash_password, verify_password
+from app.services.auth import hash_password, revoke_all_user_refresh_tokens, verify_password
 from app.services.email import (
     EmailDeliveryError,
     build_email_verification_message,
@@ -376,6 +378,7 @@ def complete_password_reset(
     user.updated_at = now
     challenge.consumed_at = now
     commit_session(session)
+    revoke_all_user_refresh_tokens(session, user.id)
 
     try:
         if settings.is_smtp_configured:
@@ -388,7 +391,7 @@ def start_two_factor_login_challenge(
     session: Session,
     settings: Settings,
     user: User,
-) -> tuple[str, int]:
+) -> tuple[str, int, Literal["email", "recovery_code_only"]]:
     now = datetime.now(UTC)
     email_norm = user.email.strip().lower()
     code = generate_otp_code()
@@ -412,20 +415,37 @@ def start_two_factor_login_challenge(
     )
     session.add(challenge)
 
+    delivery_channel: Literal["email", "recovery_code_only"] = "email"
     try:
         deliver_email(
             settings,
             build_two_factor_login_message(user.email, code, settings.otp_expiry_minutes),
         )
     except EmailDeliveryError as exc:
-        session.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(exc),
-        ) from None
+        has_recovery_code = (
+            session.scalar(
+                select(TwoFactorRecoveryCode.id)
+                .where(
+                    TwoFactorRecoveryCode.user_id == user.id,
+                    TwoFactorRecoveryCode.used_at.is_(None),
+                )
+                .limit(1)
+            )
+            is not None
+        )
+        if not has_recovery_code:
+            session.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=(
+                    f"{exc} Configure SMTP credentials (MAIL_SERVER/MAIL_USERNAME/MAIL_PASSWORD) "
+                    "in backend/.env or use a saved backup recovery code."
+                ),
+            ) from None
+        delivery_channel = "recovery_code_only"
 
     commit_session(session)
-    return challenge_token, expires_in
+    return challenge_token, expires_in, delivery_channel
 
 
 def verify_two_factor_login_challenge(
@@ -462,8 +482,32 @@ def verify_two_factor_login_challenge(
             detail="Too many verification attempts. Sign in again.",
         )
 
-    expected_hash = hash_challenge_secret(settings, code.strip())
-    if not hmac.compare_digest(challenge.otp_hash, expected_hash):
+    stripped = code.strip()
+    matched = False
+    matched_via_email_otp = False
+    if len(stripped) == 6 and stripped.isdigit():
+        expected_hash = hash_challenge_secret(settings, stripped)
+        matched = hmac.compare_digest(challenge.otp_hash, expected_hash)
+        matched_via_email_otp = matched
+
+    if not matched and challenge.user_id is not None:
+        normalized_recovery = re.sub(r"[^A-Z0-9]", "", stripped.upper())
+        if len(normalized_recovery) == 8:
+            rec_hash = hash_challenge_secret(settings, normalized_recovery)
+            recovery_record = session.scalar(
+                select(TwoFactorRecoveryCode)
+                .where(
+                    TwoFactorRecoveryCode.user_id == challenge.user_id,
+                    TwoFactorRecoveryCode.code_hash == rec_hash,
+                    TwoFactorRecoveryCode.used_at.is_(None),
+                )
+                .limit(1)
+            )
+            if recovery_record is not None:
+                recovery_record.used_at = now
+                matched = True
+
+    if not matched:
         challenge.attempts += 1
         commit_session(session)
         raise HTTPException(
@@ -480,8 +524,103 @@ def verify_two_factor_login_challenge(
 
     challenge.verified_at = now
     challenge.consumed_at = now
+    if matched_via_email_otp and not user.email_verified:
+        user.email_verified = True
+        user.email_verified_at = now
+        user.updated_at = now
     commit_session(session)
+    if user.two_factor_enabled:
+        has_recovery_code = (
+            session.scalar(
+                select(TwoFactorRecoveryCode.id)
+                .where(
+                    TwoFactorRecoveryCode.user_id == user.id,
+                    TwoFactorRecoveryCode.used_at.is_(None),
+                )
+                .limit(1)
+            )
+            is not None
+        )
+        if not has_recovery_code:
+            generate_two_factor_recovery_codes(session, settings, user)
+    session.refresh(user)
     return user
+
+
+def resend_two_factor_login_challenge(
+    session: Session,
+    settings: Settings,
+    challenge_token: str,
+) -> tuple[User, str, int, Literal["email", "recovery_code_only"]]:
+    now = datetime.now(UTC)
+    token_hash = hash_challenge_secret(settings, challenge_token.strip())
+    challenge = session.scalar(
+        select(AuthOtpChallenge)
+        .where(
+            AuthOtpChallenge.purpose == "two_factor_login",
+            AuthOtpChallenge.challenge_token_hash == token_hash,
+            AuthOtpChallenge.consumed_at.is_(None),
+        )
+        .order_by(AuthOtpChallenge.created_at.desc())
+        .limit(1)
+    )
+    if challenge is None or _as_utc(challenge.expires_at) <= now or challenge.user_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Two-step verification session expired. Please sign in again.",
+        )
+
+    user = session.scalar(select(User).where(User.id == challenge.user_id))
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Two-step verification session expired. Please sign in again.",
+        )
+
+    _check_rate_and_cooldown(
+        session,
+        email_normalized=user.email.strip().lower(),
+        purpose="two_factor_login",
+        settings=settings,
+        now=now,
+        raise_on_limit=True,
+    )
+    new_token, expires_in, channel = start_two_factor_login_challenge(session, settings, user)
+    return user, new_token, expires_in, channel
+
+
+RECOVERY_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def generate_two_factor_recovery_codes(
+    session: Session,
+    settings: Settings,
+    user: User,
+    *,
+    count: int = 8,
+) -> list[str]:
+    if not user.two_factor_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Enable two-step verification before generating recovery codes.",
+        )
+    now = datetime.now(UTC)
+    session.execute(
+        delete(TwoFactorRecoveryCode).where(TwoFactorRecoveryCode.user_id == user.id)
+    )
+    plaintext_codes: list[str] = []
+    for _ in range(count):
+        raw = "".join(secrets.choice(RECOVERY_CODE_ALPHABET) for _ in range(8))
+        plaintext_codes.append(f"{raw[:4]}-{raw[4:]}")
+        session.add(
+            TwoFactorRecoveryCode(
+                user_id=user.id,
+                code_hash=hash_challenge_secret(settings, raw),
+                created_at=now,
+            )
+        )
+    commit_session(session)
+    return plaintext_codes
 
 
 def enable_two_factor(session: Session, user: User) -> User:
@@ -505,6 +644,9 @@ def disable_two_factor(session: Session, user: User, password: str) -> User:
         )
     user.two_factor_enabled = False
     user.updated_at = datetime.now(UTC)
+    session.execute(
+        delete(TwoFactorRecoveryCode).where(TwoFactorRecoveryCode.user_id == user.id)
+    )
     commit_session(session)
     session.refresh(user)
     return user

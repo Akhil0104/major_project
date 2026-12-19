@@ -45,7 +45,7 @@ class SupplierResponse(ResponseSchema):
     id: UUID
     restaurant_id: UUID
     name: str
-    email: EmailStr | None
+    email: str | None
     phone: str | None
     is_active: bool
     created_at: datetime
@@ -157,6 +157,10 @@ class PurchaseOrderCreate(InputSchema):
     branch_id: UUID
     supplier_id: UUID
     expected_at: AwareDatetime | None = None
+    tax_amount: Decimal = Field(
+        default=Decimal("0.0000"), ge=0, allow_inf_nan=False, max_digits=18, decimal_places=4
+    )
+    payment_status: Literal["unpaid", "partial", "paid"] = "unpaid"
     notes: str | None = Field(default=None, max_length=1000)
     items: list[PurchaseOrderItemCreate] = Field(min_length=1, max_length=100)
 
@@ -173,6 +177,10 @@ class PurchaseOrderCreate(InputSchema):
 
 class PurchaseOrderUpdate(UpdateSchema):
     expected_at: AwareDatetime | None = None
+    tax_amount: Decimal | None = Field(
+        default=None, ge=0, allow_inf_nan=False, max_digits=18, decimal_places=4
+    )
+    payment_status: Literal["unpaid", "partial", "paid"] | None = None
     notes: str | None = Field(default=None, max_length=1000)
     items: list[PurchaseOrderItemCreate] | None = Field(
         default=None, min_length=1, max_length=100
@@ -206,14 +214,18 @@ class PurchaseOrderResponse(ResponseSchema):
     supplier_id: UUID
     status: Literal[
         "draft",
+        "pending_approval",
         "approved",
         "rejected",
         "submitted",
+        "ordered",
         "partially_received",
         "received",
         "cancelled",
     ]
     currency: str
+    tax_amount: Decimal = Decimal("0.0000")
+    payment_status: Literal["unpaid", "partial", "paid"] = "unpaid"
     ordered_at: datetime
     expected_at: datetime | None
     received_at: datetime | None
@@ -226,6 +238,7 @@ class PurchaseOrderResponse(ResponseSchema):
     branch_name: str | None = None
     supplier_name: str | None = None
     total_ordered_cost: Decimal = Decimal("0.0000")
+    total_amount: Decimal = Decimal("0.0000")
 
 
 PurchaseOrderListResponse = ListResponse[PurchaseOrderResponse]

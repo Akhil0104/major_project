@@ -64,12 +64,13 @@ function MenuProfitabilityPage({ embedded = false }: { embedded?: boolean } = {}
   const [preset, setPreset] = useState<DateRangePreset>(dateRangePreset)
   const { current } = useMemo(() => dashboardDateRanges(preset), [preset])
 
+  const branchScopeKey = `${restaurant.id}:${selectedBranchId ?? ''}`
   const [branchSelection, setBranchSelection] = useState<{ syncKey: string; value: string }>({
-    syncKey: selectedBranchId ?? '',
+    syncKey: branchScopeKey,
     value: selectedBranchId || 'all',
   })
   const branchFilter =
-    branchSelection.syncKey === (selectedBranchId ?? '')
+    branchSelection.syncKey === branchScopeKey
       ? branchSelection.value
       : selectedBranchId || 'all'
   const activeBranchId = branchFilter !== 'all' ? branchFilter : undefined
@@ -380,12 +381,14 @@ function MenuProfitabilityPage({ embedded = false }: { embedded?: boolean } = {}
       ) : !profitability || profitability.items.length === 0 ? (
         <EmptyState
           action={
-            <Link
-              className="inline-flex items-center gap-2 rounded-lg bg-bm-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-bm-navy-900"
-              to="/menu"
-            >
-              Go to Menu Management
-            </Link>
+            restaurant.role === 'analyst' ? undefined : (
+              <Link
+                className="inline-flex items-center gap-2 rounded-lg bg-bm-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-bm-navy-900"
+                to="/menu"
+              >
+                Go to Menu Management
+              </Link>
+            )
           }
           description="Create menu items, link recipe ingredients, and record sales to analyze menu profitability."
           icon={CircleDollarSign}
@@ -393,7 +396,7 @@ function MenuProfitabilityPage({ embedded = false }: { embedded?: boolean } = {}
         />
       ) : (
         <>
-          <StaggerContainer className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StaggerContainer className="bm-bento-grid grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StaggerItem>
               <StatCard
                 detail={`${formatDecimal(profitability.total_units_sold ?? '0')} total units sold`}
@@ -447,7 +450,7 @@ function MenuProfitabilityPage({ embedded = false }: { embedded?: boolean } = {}
                 Items with complete recipes are classified by contribution margin vs. popularity. Select a quadrant card to filter the ranking table below.
               </p>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="bm-bento-grid grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {ENGINEERING_QUADRANTS.map((quadrant) => {
                 const meta = QUADRANT_META[quadrant]
                 const count = profitability.quadrant_counts?.[quadrant] ?? 0
@@ -455,7 +458,7 @@ function MenuProfitabilityPage({ embedded = false }: { embedded?: boolean } = {}
                 return (
                   <button
                     key={quadrant}
-                    className={`rounded-xl border p-4 text-left transition ${
+                    className={`bm-bento-card rounded-xl border p-4 text-left transition ${
                       selected
                         ? 'border-bm-blue-600 bg-bm-blue-100/30 ring-2 ring-bm-blue-100'
                         : 'border-bm-border bg-white shadow-bm-card hover:border-bm-blue-200'
@@ -548,7 +551,7 @@ function MenuProfitabilityPage({ embedded = false }: { embedded?: boolean } = {}
                   <FilterDropdown
                     label="Branch"
                     onChange={(value) =>
-                      setBranchSelection({ syncKey: selectedBranchId ?? '', value })
+                      setBranchSelection({ syncKey: branchScopeKey, value })
                     }
                     options={[
                       { value: 'all', label: 'All branches' },

@@ -146,6 +146,61 @@ def test_rbac_three_roles_escalation_branch_scope_and_isolation(client: TestClie
         == 200
     )
     assert (
+        client.get(
+            f"/api/v1/restaurants/{rest_id}/analytics/charts?start_date=2026-12-01&end_date=2026-12-01",
+            headers=_headers(analyst_auth),
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            f"/api/v1/restaurants/{rest_id}/forecast/demand",
+            headers=_headers(analyst_auth),
+            json={"horizon_days": 7, "method": "day_of_week"},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.get(
+            f"/api/v1/restaurants/{rest_id}/intelligence/radar"
+            "?start_date=2026-12-01&end_date=2026-12-01",
+            headers=_headers(analyst_auth),
+        ).status_code
+        == 200
+    )
+    assert (
+        client.get(
+            f"/api/v1/restaurants/{rest_id}/intelligence/recommendations"
+            "?start_date=2026-12-01&end_date=2026-12-01",
+            headers=_headers(analyst_auth),
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            f"/api/v1/restaurants/{rest_id}/copilot/insights",
+            headers=_headers(analyst_auth),
+            json={
+                "question": "What is happening with sales?",
+                "start_date": "2026-12-01",
+                "end_date": "2026-12-01",
+            },
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            f"/api/v1/restaurants/{rest_id}/analytics/ai-report",
+            headers=_headers(analyst_auth),
+            json={
+                "question": "Summarize the current sales performance.",
+                "start_date": "2026-12-01",
+                "end_date": "2026-12-01",
+            },
+        ).status_code
+        == 200
+    )
+    assert (
         client.post(
             f"/api/v1/restaurants/{rest_id}/sales",
             headers=_headers(analyst_auth),

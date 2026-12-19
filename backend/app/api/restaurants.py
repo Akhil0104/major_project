@@ -1,14 +1,18 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Response, status
 from sqlalchemy import select
 
 from app.api.dependencies import CurrentUser, DatabaseSession
 from app.db.models import Restaurant, RestaurantMembership
 from app.db.session import commit_session
 from app.schemas.restaurants import RestaurantCreate, RestaurantResponse, RestaurantUpdate
-from app.services.restaurants import get_restaurant_for_member, require_restaurant_role
+from app.services.restaurants import (
+    delete_restaurant_completely,
+    get_restaurant_for_member,
+    require_restaurant_role,
+)
 
 router = APIRouter(prefix="/restaurants", tags=["restaurants"])
 
@@ -121,3 +125,22 @@ def update_restaurant(
         )
     )
     return serialize_restaurant(restaurant, role, membership_branch_id)
+
+
+@router.delete("/{restaurant_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_restaurant(
+    restaurant_id: UUID,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> Response:
+    require_restaurant_role(
+        session,
+        current_user.id,
+        restaurant_id,
+        {"owner"},
+        detail="Only restaurant owners can delete restaurants.",
+    )
+    get_restaurant_for_member(session, current_user.id, restaurant_id)
+    delete_restaurant_completely(session, restaurant_id)
+    commit_session(session)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

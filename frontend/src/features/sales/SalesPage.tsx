@@ -20,6 +20,7 @@ import {
   SecondaryButton,
   StatCard,
   StatusBadge,
+  Tabs,
   ToastNotification,
   type DataTableColumn,
   type DateRangePreset,
@@ -44,6 +45,12 @@ type SalesPageProps = {
 
 const PAGE_SIZE = 10
 
+const SALES_TABS: Array<{ id: SalesTab; label: string }> = [
+  { id: 'overview', label: 'Sales Overview' },
+  { id: 'transactions', label: 'Sales Transactions' },
+  { id: 'import', label: 'Import Sales Data' },
+]
+
 function todayIso() {
   return new Date().toISOString().slice(0, 10)
 }
@@ -58,15 +65,16 @@ function SalesPage({ initialTab = 'transactions' }: SalesPageProps = {}) {
   const [preset, setPreset] = useState<DateRangePreset>('30d')
   const { current } = useMemo(() => dashboardDateRanges(preset), [preset])
 
+  const branchScopeKey = `${restaurant.id}:${selectedBranchId}`
   const [branchFilterSelection, setBranchFilterSelection] = useState<{
     syncKey: string
     value: string
   }>({
-    syncKey: selectedBranchId,
+    syncKey: branchScopeKey,
     value: selectedBranchId || 'all',
   })
   const branchFilter =
-    branchFilterSelection.syncKey === selectedBranchId
+    branchFilterSelection.syncKey === branchScopeKey
       ? branchFilterSelection.value
       : selectedBranchId || 'all'
   const [searchQuery, setSearchQuery] = useState('')
@@ -89,11 +97,11 @@ function SalesPage({ initialTab = 'transactions' }: SalesPageProps = {}) {
     syncKey: string
     value: string
   }>({
-    syncKey: selectedBranchId,
+    syncKey: branchScopeKey,
     value: defaultEntryBranchId,
   })
   const entryBranchId =
-    entryBranchSelection.syncKey === selectedBranchId
+    entryBranchSelection.syncKey === branchScopeKey
       ? entryBranchSelection.value
       : defaultEntryBranchId
 
@@ -472,53 +480,13 @@ function SalesPage({ initialTab = 'transactions' }: SalesPageProps = {}) {
         title="Sales Management"
       />
 
-      <div
-        aria-label="Sales management sections"
-        className="flex flex-wrap gap-2 border-b border-bm-border pb-3"
-        role="tablist"
-      >
-        <button
-          aria-selected={activeTab === 'overview'}
-          className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
-            activeTab === 'overview'
-              ? 'bg-bm-navy-900 text-white shadow-sm'
-              : 'bg-white text-bm-muted border border-bm-border hover:text-bm-text'
-          }`}
-          onClick={() => setActiveTab('overview')}
-          role="tab"
-          type="button"
-        >
-          Sales Overview
-        </button>
-        <button
-          aria-selected={activeTab === 'transactions'}
-          className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
-            activeTab === 'transactions'
-              ? 'bg-bm-navy-900 text-white shadow-sm'
-              : 'bg-white text-bm-muted border border-bm-border hover:text-bm-text'
-          }`}
-          onClick={() => setActiveTab('transactions')}
-          role="tab"
-          type="button"
-        >
-          Sales Transactions
-        </button>
-        {canManage && (
-          <button
-            aria-selected={activeTab === 'import'}
-            className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
-              activeTab === 'import'
-                ? 'bg-bm-navy-900 text-white shadow-sm'
-                : 'bg-white text-bm-muted border border-bm-border hover:text-bm-text'
-            }`}
-            onClick={() => setActiveTab('import')}
-            role="tab"
-            type="button"
-          >
-            Import Sales Data
-          </button>
-        )}
-      </div>
+      <Tabs
+        className="border-b border-bm-border pb-3"
+        label="Sales management sections"
+        onChange={setActiveTab}
+        options={canManage ? SALES_TABS : SALES_TABS.filter((tab) => tab.id !== 'import')}
+        value={activeTab}
+      />
 
       {toast && (
         <ToastNotification message={toast} onDismiss={() => setToast(null)} tone="success" />
@@ -648,7 +616,7 @@ function SalesPage({ initialTab = 'transactions' }: SalesPageProps = {}) {
                 label="Branch (optional)"
                 onChange={(event) =>
                   setEntryBranchSelection({
-                    syncKey: selectedBranchId,
+                    syncKey: branchScopeKey,
                     value: event.target.value,
                   })
                 }
@@ -710,7 +678,7 @@ function SalesPage({ initialTab = 'transactions' }: SalesPageProps = {}) {
           <FilterDropdown
             label="Branch filter"
             onChange={(value) => {
-              setBranchFilterSelection({ syncKey: selectedBranchId, value })
+              setBranchFilterSelection({ syncKey: branchScopeKey, value })
               setPage(1)
             }}
             options={[

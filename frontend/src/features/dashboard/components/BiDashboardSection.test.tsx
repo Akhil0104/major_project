@@ -31,6 +31,9 @@ const emptyBiResponse: BiDashboardResponse = {
   sales_by_category: [{ category: 'Mains', revenue: '1250.00', quantity: '110' }],
   top_selling_items: [{ item_name: 'Pasta', quantity: '110', revenue: '1250.00' }],
   payment_distribution: [],
+  payment_status_distribution: [],
+  profit_and_loss: [],
+  customer_growth: [],
   branch_performance: [{ branch_id: 'b-1', branch_name: 'Main', revenue: '1250.00', order_count: 42 }],
   sales_forecast: [],
   inventory_status: [],
@@ -57,22 +60,25 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-it('renders BI KPI cards, all 14 chart sections, empty states, and updates on filter change', async () => {
+it('renders BI KPI cards, all 17 chart sections, empty states, and resets branch filter on restaurant switch', async () => {
   const user = userEvent.setup()
-  render(<BiDashboardSection restaurantId="rest-1" />)
+  const { rerender } = render(<BiDashboardSection initialBranchId="b-1" restaurantId="rest-1" />)
 
   expect(await screen.findByText('Enterprise BI & Forecasting Suite')).toBeTruthy()
   expect(screen.getByText('USD 1,250.00')).toBeTruthy()
   expect(screen.getByText('1. Revenue Trend')).toBeTruthy()
   expect(screen.getByText('14. Expense Analysis')).toBeTruthy()
+  expect(screen.getByText('15. Profit & Loss')).toBeTruthy()
+  expect(screen.getByText('16. Customer Growth')).toBeTruthy()
+  expect(screen.getByText('17. Payment Status')).toBeTruthy()
   expect(screen.getByText('No payment method data')).toBeTruthy()
   expect(screen.getByText('No forecast data')).toBeTruthy()
 
-  await user.selectOptions(screen.getByLabelText('Granularity'), 'weekly')
+  await user.selectOptions(screen.getByLabelText('Granularity'), 'yearly')
   await waitFor(() => {
     expect(mockGetBiDashboard).toHaveBeenLastCalledWith(
       'rest-1',
-      expect.objectContaining({ granularity: 'weekly' }),
+      expect.objectContaining({ granularity: 'yearly' }),
     )
   })
 
@@ -81,6 +87,15 @@ it('renders BI KPI cards, all 14 chart sections, empty states, and updates on fi
     expect(mockGetBiDashboard).toHaveBeenLastCalledWith(
       'rest-1',
       expect.objectContaining({ branch_id: 'b-1' }),
+    )
+  })
+
+  // Switching restaurant without an initialBranchId clears stale branch_id
+  rerender(<BiDashboardSection initialBranchId={null} restaurantId="rest-2" />)
+  await waitFor(() => {
+    expect(mockGetBiDashboard).toHaveBeenLastCalledWith(
+      'rest-2',
+      expect.objectContaining({ branch_id: undefined }),
     )
   })
 })

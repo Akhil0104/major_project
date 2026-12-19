@@ -12,6 +12,7 @@ import {
 import { Link, useLocation } from 'react-router-dom'
 import type { Branch, Restaurant } from '../../../api/types'
 import { Breadcrumbs, DateRangeSelector, StatusBadge, type DateRangePreset } from '../../../components/ui'
+import { getRouteLabel } from '../routeRegistry'
 import { ROLE_META, type AppRole } from '../roleAccess'
 
 type TopNavigationProps = {
@@ -31,36 +32,6 @@ type TopNavigationProps = {
   onMenuClick: () => void
 }
 
-const routeLabels: Record<string, string> = {
-  '/': 'Dashboard',
-  '/dashboard': 'Dashboard',
-  '/restaurants': 'Restaurants',
-  '/branches': 'Branches',
-  '/menu': 'Menu Management',
-  '/ingredients': 'Ingredients',
-  '/orders': 'Orders',
-  '/sales': 'Sales Management',
-  '/data': 'Sales Management',
-  '/inventory': 'Inventory',
-  '/suppliers': 'Suppliers',
-  '/purchases': 'Purchases',
-  '/waste': 'Food Waste',
-  '/expenses': 'Expenses',
-  '/analytics': 'Analytics',
-  '/menu-profitability': 'Menu Profitability',
-  '/forecasts': 'Demand Forecasting',
-  '/demand': 'Demand Forecasting',
-  '/ingredient-planner': 'Ingredient Planner',
-  '/ai-insights': 'Intelligence Radar',
-  '/copilot': 'AI Copilot',
-  '/recommendations': 'Recommendations',
-  '/reports': 'Reports',
-  '/users': 'Users',
-  '/notifications': 'Notifications',
-  '/settings': 'Settings',
-  '/profile': 'Profile',
-}
-
 function SelectControl({
   icon: Icon,
   label,
@@ -77,7 +48,7 @@ function SelectControl({
   disabled?: boolean
 }) {
   return (
-    <label className="flex min-w-0 items-center gap-2 rounded-lg border border-bm-border bg-white px-2.5 py-2 text-bm-muted shadow-sm transition focus-within:border-bm-blue-600 focus-within:ring-2 focus-within:ring-bm-blue-100 sm:px-3">
+    <label className="flex min-w-0 items-center gap-2 rounded-lg border border-bm-border bg-bm-surface px-2.5 py-2 text-bm-muted shadow-sm transition focus-within:border-bm-blue-600 focus-within:ring-2 focus-within:ring-bm-blue-100 sm:px-3">
       <Icon aria-hidden="true" className="shrink-0 text-bm-blue-700" size={16} strokeWidth={1.9} />
       <span className="sr-only">{label}</span>
       <select
@@ -111,15 +82,7 @@ export default function TopNavigation({
   onMenuClick,
 }: TopNavigationProps) {
   const { pathname } = useLocation()
-  const pageTitle =
-    routeLabels[pathname] ??
-    (pathname.startsWith('/restaurants/')
-      ? 'Restaurant Details'
-      : pathname.startsWith('/branches/')
-        ? 'Branch Details'
-        : pathname.startsWith('/menu-items/')
-          ? 'Menu Item Details'
-          : 'Workspace')
+  const pageTitle = getRouteLabel(pathname)
 
   const activeRestaurant = restaurants.find((item) => item.id === selectedRestaurantId) ?? null
   const activeRole: AppRole | null = activeRestaurant?.role ?? null
@@ -137,7 +100,7 @@ export default function TopNavigation({
       : selectedBranchId
 
   return (
-    <header className="sticky top-0 z-30 border-b border-bm-border bg-white/95 shadow-sm backdrop-blur">
+    <header className="sticky top-0 z-30 border-b border-bm-border bg-bm-surface/95 shadow-sm backdrop-blur">
       <div className="flex min-h-[4.25rem] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
         <div className="flex min-w-0 items-center gap-3">
           <button
@@ -271,7 +234,7 @@ export default function TopNavigation({
                   size={14}
                 />
               </summary>
-              <div className="absolute right-0 top-full z-50 mt-2 w-64 rounded-xl border border-bm-border bg-white p-2 shadow-xl">
+              <div className="absolute right-0 top-full z-50 mt-2 w-64 rounded-xl border border-bm-border bg-bm-surface p-2 shadow-xl">
                 <div className="border-b border-bm-border px-3 py-2">
                   <p className="text-[11px] font-medium uppercase tracking-wide text-bm-muted">
                     Signed in as

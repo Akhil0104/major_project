@@ -1,11 +1,9 @@
 import axios from 'axios'
 import { ChevronDown, Sparkles } from 'lucide-react'
-import { motion } from 'framer-motion'
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState, type CSSProperties, type FormEvent } from 'react'
 import { getApiErrorMessage } from '../../api/client'
 import { askCopilot, askCopilotInsights } from '../../api/intelligenceApi'
 import type { CopilotResponse } from '../../api/types'
-import { BIZMIND_EASE } from '../../components/motionConfig'
 import {
   DateRangeSelector,
   EmptyState,
@@ -34,6 +32,18 @@ const SUGGESTED_QUESTIONS = [
   'What was my recorded sales revenue and branch comparison?',
   'Which ingredients are low on stock or need reordering?',
 ]
+
+const RETRIEVAL_DOMAINS = [
+  'sales',
+  'orders',
+  'inventory',
+  'waste',
+  'expenses',
+  'menu',
+  'forecast',
+  'procurement',
+  'intelligence',
+] as const
 
 function CopilotPage() {
   const { restaurant, branches, selectedBranchId, dateRangePreset } = useWorkspace()
@@ -172,10 +182,14 @@ function CopilotPage() {
         )}
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div
+        aria-label="Quick starter prompts"
+        className="bm-prompt-chips flex flex-wrap gap-2"
+        role="group"
+      >
         {SUGGESTED_QUESTIONS.map((prompt) => (
           <button
-            className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+            className="bm-prompt-chip rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 disabled:opacity-60"
             disabled={sending}
             key={prompt}
             onClick={() => void submitQuestion(prompt)}
@@ -198,15 +212,12 @@ function CopilotPage() {
           />
         )}
         {messages.map((message, index) => (
-          <motion.article
-            animate={{ opacity: 1, y: 0 }}
-            className={`max-w-3xl rounded-xl p-4 text-sm leading-6 ${message.role === 'user'
+          <article
+            className={`bm-message-enter max-w-3xl rounded-xl p-4 text-sm leading-6 ${message.role === 'user'
                 ? 'ml-auto bg-emerald-800 text-white'
                 : 'bg-slate-50 text-slate-800'
               }`}
-            initial={{ opacity: 0, y: 6 }}
             key={`${index}-${message.role}`}
-            transition={{ duration: 0.2, ease: BIZMIND_EASE }}
           >
             {message.deterministicFallback && (
               <div className="mb-2">
@@ -219,7 +230,7 @@ function CopilotPage() {
               <p className="whitespace-pre-wrap">{message.content}</p>
             )}
             {message.source && (
-              <details className="group mt-3 border-t border-slate-200 pt-2 text-xs text-slate-500">
+              <details className="bm-source-details group mt-3 border-t border-slate-200 pt-2 text-xs text-slate-500">
                 <summary className="flex cursor-pointer list-none items-center gap-1.5 font-medium text-slate-600 hover:text-slate-900 [&::-webkit-details-marker]:hidden">
                   <span>Verified Data Sources</span>
                   <ChevronDown
@@ -228,7 +239,7 @@ function CopilotPage() {
                     size={13}
                   />
                 </summary>
-                <div className="mt-1.5 space-y-1">
+                <div className="bm-source-content mt-1.5 space-y-1">
                   <p>
                     Source: {message.source.record_type}, {message.source.start_date} to{' '}
                     {message.source.end_date}; {message.source.sales_line_count} sales lines,{' '}
@@ -240,19 +251,33 @@ function CopilotPage() {
                 </div>
               </details>
             )}
-          </motion.article>
+          </article>
         ))}
         {sending && (
           <div
-            className="flex items-center gap-2.5 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600"
+            aria-label="Copilot is retrieving verified data"
+            className="bm-thinking-indicator flex flex-col gap-3 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600"
             role="status"
           >
-            <span aria-hidden="true" className="flex gap-1">
-              <span className="size-1.5 animate-bounce rounded-full bg-bm-blue-600 [animation-delay:-0.2s]" />
-              <span className="size-1.5 animate-bounce rounded-full bg-bm-blue-600 [animation-delay:-0.1s]" />
-              <span className="size-1.5 animate-bounce rounded-full bg-bm-blue-600" />
-            </span>
-            <span>Retrieving branch evidence...</span>
+            <div className="flex items-center gap-2.5">
+              <span aria-hidden="true" className="bm-thinking-dots flex gap-1">
+                <span />
+                <span />
+                <span />
+              </span>
+              <span>Retrieving branch evidence...</span>
+            </div>
+            <div className="bm-domain-retrieval flex flex-wrap gap-1.5">
+              {RETRIEVAL_DOMAINS.map((domain, index) => (
+                <span
+                  className="bm-domain-chip"
+                  key={domain}
+                  style={{ '--domain-delay': `${index * 70}ms` } as CSSProperties}
+                >
+                  {domain}
+                </span>
+              ))}
+            </div>
           </div>
         )}
       </div>

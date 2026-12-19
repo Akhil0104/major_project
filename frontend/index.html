@@ -6,6 +6,16 @@
     <meta name="theme-color" content="#f5f7f4" />
     <meta name="description" content="Restaurant performance intelligence grounded in your business data." />
     <title>BizMind | Restaurant Intelligence</title>
+    <script>
+      ;(() => {
+        let theme = localStorage.getItem('bizmind-theme')
+        if (theme !== 'light' && theme !== 'dark') {
+          theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+        }
+        document.documentElement.dataset.theme = theme
+        document.documentElement.style.colorScheme = theme
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

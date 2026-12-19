@@ -27,9 +27,11 @@ import {
   FilterDropdown,
   FormInput,
   PageHeader,
+  Toolbar,
   SecondaryButton,
   StatCard,
   StatusBadge,
+  Tabs,
   type DateRangePreset,
   DateRangeSelector,
 } from '../../components/ui'
@@ -86,12 +88,13 @@ function AnalyticsPage({ initialTab = 'overview' }: { initialTab?: AnalyticsTab 
   const endDate = useCustomDates ? customEnd : presetRange.endDate
 
   const [granularity, setGranularity] = useState<AnalyticsGranularity>('daily')
+  const branchScopeKey = `${restaurant.id}:${selectedBranchId}`
   const [branchSelection, setBranchSelection] = useState<{ syncKey: string; value: string }>({
-    syncKey: selectedBranchId,
+    syncKey: branchScopeKey,
     value: selectedBranchId || 'all',
   })
   const branchFilter =
-    branchSelection.syncKey === selectedBranchId
+    branchSelection.syncKey === branchScopeKey
       ? branchSelection.value
       : selectedBranchId || 'all'
   const activeBranchParam = branchFilter !== 'all' ? branchFilter : undefined
@@ -197,28 +200,13 @@ function AnalyticsPage({ initialTab = 'overview' }: { initialTab?: AnalyticsTab 
         title="Sales analytics"
       />
 
-      <div
-        aria-label="Analytics sections"
-        className="flex flex-wrap gap-2 border-b border-bm-border pb-3"
-        role="tablist"
-      >
-        {ANALYTICS_TABS.map((tab) => (
-          <button
-            aria-selected={activeTab === tab.id}
-            className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
-              activeTab === tab.id
-                ? 'bg-bm-navy-900 text-white shadow-sm'
-                : 'border border-bm-border bg-white text-bm-muted hover:text-bm-text'
-            }`}
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            role="tab"
-            type="button"
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        className="border-b border-bm-border pb-3"
+        label="Analytics sections"
+        onChange={setActiveTab}
+        options={ANALYTICS_TABS}
+        value={activeTab}
+      />
 
       {activeTab === 'profitability' && <MenuProfitabilityPage embedded />}
       {activeTab === 'forecasting' && <DemandForecastPage />}
@@ -229,7 +217,7 @@ function AnalyticsPage({ initialTab = 'overview' }: { initialTab?: AnalyticsTab 
         <>
 
       <section className="rounded-2xl border border-bm-border bg-white p-4 shadow-bm-card sm:p-5">
-        <div className="flex flex-wrap items-end gap-3">
+        <Toolbar className="border-0 bg-transparent p-0 shadow-none backdrop-blur-none">
           <div>
             <p className="mb-1 text-xs font-medium text-bm-muted">Quick range</p>
             <DateRangeSelector
@@ -274,7 +262,7 @@ function AnalyticsPage({ initialTab = 'overview' }: { initialTab?: AnalyticsTab 
           />
           <FilterDropdown
             label="Branch"
-            onChange={(value) => setBranchSelection({ syncKey: selectedBranchId, value })}
+            onChange={(value) => setBranchSelection({ syncKey: branchScopeKey, value })}
             options={[
               { value: 'all', label: 'All branches' },
               ...branches.map((branch) => ({
@@ -284,7 +272,7 @@ function AnalyticsPage({ initialTab = 'overview' }: { initialTab?: AnalyticsTab 
             ]}
             value={branchFilter}
           />
-        </div>
+        </Toolbar>
       </section>
 
       {loading && !analytics ? (
@@ -305,7 +293,7 @@ function AnalyticsPage({ initialTab = 'overview' }: { initialTab?: AnalyticsTab 
         <ErrorState message={error} onRetry={handleRetry} title="Could not load sales analytics" />
       ) : !analytics ? null : (
         <>
-          <StaggerContainer className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StaggerContainer className="bm-bento-grid grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StaggerItem>
               <StatCard
                 detail={formatDeltaLabel(analytics.comparison.revenue_change_pct, prevWindowLabel)}
@@ -345,8 +333,8 @@ function AnalyticsPage({ initialTab = 'overview' }: { initialTab?: AnalyticsTab 
             </StaggerItem>
           </StaggerContainer>
 
-          <div className="grid gap-6 xl:grid-cols-2">
-            <section className="rounded-2xl border border-bm-border bg-white p-5 shadow-bm-card sm:p-6">
+          <div className="bm-bento-grid grid gap-6 xl:grid-cols-2">
+            <section className="bm-bento-card rounded-2xl border border-bm-border bg-white p-5 shadow-bm-card sm:p-6">
               <div className="mb-4 flex items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base font-semibold text-bm-text">Revenue trend</h2>
@@ -359,12 +347,14 @@ function AnalyticsPage({ initialTab = 'overview' }: { initialTab?: AnalyticsTab 
               {analytics.total_sales_line_count === 0 ? (
                 <EmptyState
                   action={
-                    <Link
-                      className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-bm-blue-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-bm-blue-800"
-                      to="/data"
-                    >
-                      Import sales data
-                    </Link>
+                    restaurant.role === 'analyst' ? undefined : (
+                      <Link
+                        className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-bm-blue-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-bm-blue-800"
+                        to="/data"
+                      >
+                        Import sales data
+                      </Link>
+                    )
                   }
                   description="Sales analytics charts require recorded sales lines or completed orders in the selected date range."
                   icon={BarChart3}
@@ -405,7 +395,7 @@ function AnalyticsPage({ initialTab = 'overview' }: { initialTab?: AnalyticsTab 
               )}
             </section>
 
-            <section className="rounded-2xl border border-bm-border bg-white p-5 shadow-bm-card sm:p-6">
+            <section className="bm-bento-card rounded-2xl border border-bm-border bg-white p-5 shadow-bm-card sm:p-6">
               <div className="mb-4 flex items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base font-semibold text-bm-text">Branch performance</h2>

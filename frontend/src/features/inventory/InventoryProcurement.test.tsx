@@ -368,7 +368,7 @@ it('renders InventoryPage branch stock, low-stock badge, and records stock adjus
   })
 })
 
-it('renders InventoryPage loading, error, and blocks analyst role on /inventory', async () => {
+it('renders InventoryPage loading, error, and analyst read-only states', async () => {
   vi.mocked(getBranchInventory).mockRejectedValueOnce(makeAxiosError(500, 'Inventory unavailable'))
 
   renderRoute('/inventory')
@@ -385,7 +385,8 @@ it('renders InventoryPage loading, error, and blocks analyst role on /inventory'
   cleanup()
   vi.mocked(getRestaurants).mockResolvedValue([analystRestaurant])
   renderRoute('/inventory')
-  expect(await screen.findByText('You do not have permission to view this page')).toBeTruthy()
+  expect(await screen.findByText('View only')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Adjust stock' })).toBeNull()
 })
 
 it('renders SuppliersPage and creates a supplier', async () => {

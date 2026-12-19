@@ -251,6 +251,9 @@ it('shows loading, empty, and error states for menu item listing', async () => {
 
   renderMenuRoute('/menu')
   expect(await screen.findByText('Loading menu items...')).toBeTruthy()
+  await waitFor(() => {
+    expect(resolveItems).toBeTypeOf('function')
+  })
 
   resolveItems?.([])
   expect(await screen.findByRole('heading', { name: 'No menu items yet' })).toBeTruthy()

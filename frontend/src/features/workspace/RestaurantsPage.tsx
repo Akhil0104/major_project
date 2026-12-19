@@ -1,9 +1,11 @@
-import { Building2, Eye, MapPin, Pencil, Plus, RefreshCw } from 'lucide-react'
+import { Building2, Eye, MapPin, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getApiErrorMessage } from '../../api/client'
+import { deleteRestaurant } from '../../api/restaurantApi'
 import type { Restaurant } from '../../api/types'
 import {
+  ConfirmationDialog,
   DataTable,
   EmptyState,
   ErrorState,
@@ -39,6 +41,9 @@ function RestaurantsPage() {
   const [page, setPage] = useState(1)
   const [modalMode, setModalMode] = useState<'create' | 'edit' | null>(null)
   const [editingRestaurant, setEditingRestaurant] = useState<Restaurant | null>(null)
+  const [deletingRestaurant, setDeletingRestaurant] = useState<Restaurant | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [refreshError, setRefreshError] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
@@ -101,6 +106,24 @@ function RestaurantsPage() {
       selectRestaurant(saved.id)
     }
     setToast(wasEdit ? `Updated "${saved.name}".` : `Created "${saved.name}".`)
+  }
+
+  async function handleConfirmDelete() {
+    if (!deletingRestaurant || deleting) return
+    const target = deletingRestaurant
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      await deleteRestaurant(target.id)
+      setDeletingRestaurant(null)
+      await refreshRestaurants()
+      setToast(`Deleted "${target.name}".`)
+    } catch (requestError) {
+      setDeletingRestaurant(null)
+      setDeleteError(getApiErrorMessage(requestError))
+    } finally {
+      setDeleting(false)
+    }
   }
 
   const columns: Array<DataTableColumn<Restaurant>> = [
@@ -178,17 +201,30 @@ function RestaurantsPage() {
             Details
           </Link>
           {restaurant.role === 'owner' && (
-            <SecondaryButton
-              aria-label={`Edit ${restaurant.name}`}
-              className="min-h-8 px-3 py-1 text-xs"
-              onClick={() => {
-                setEditingRestaurant(restaurant)
-                setModalMode('edit')
-              }}
-            >
-              <Pencil aria-hidden="true" size={13} />
-              Edit
-            </SecondaryButton>
+            <>
+              <SecondaryButton
+                aria-label={`Edit ${restaurant.name}`}
+                className="min-h-8 px-3 py-1 text-xs"
+                onClick={() => {
+                  setEditingRestaurant(restaurant)
+                  setModalMode('edit')
+                }}
+              >
+                <Pencil aria-hidden="true" size={13} />
+                Edit
+              </SecondaryButton>
+              <SecondaryButton
+                aria-label={`Delete ${restaurant.name}`}
+                className="min-h-8 border-red-200 px-3 py-1 text-xs text-bm-critical hover:bg-red-50"
+                onClick={() => {
+                  setDeleteError(null)
+                  setDeletingRestaurant(restaurant)
+                }}
+              >
+                <Trash2 aria-hidden="true" size={13} />
+                Delete
+              </SecondaryButton>
+            </>
           )}
         </div>
       ),
@@ -236,6 +272,14 @@ function RestaurantsPage() {
           message={refreshError}
           onRetry={() => void handleRefresh()}
           title="Could not refresh restaurants"
+        />
+      )}
+
+      {deleteError && (
+        <ErrorState
+          message={deleteError}
+          onRetry={() => setDeleteError(null)}
+          title="Could not delete restaurant"
         />
       )}
 
@@ -288,6 +332,22 @@ function RestaurantsPage() {
         onClose={() => setModalMode(null)}
         onSaved={handleSaved}
         open={modalMode !== null}
+      />
+
+      <ConfirmationDialog
+        confirmLabel={deleting ? 'Deleting...' : 'Delete restaurant'}
+        destructive
+        message={
+          deletingRestaurant
+            ? `Permanently delete "${deletingRestaurant.name}" and all of its branches, menu items, sales, inventory, purchases, and analytics records?`
+            : ''
+        }
+        onCancel={() => {
+          if (!deleting) setDeletingRestaurant(null)
+        }}
+        onConfirm={() => void handleConfirmDelete()}
+        open={deletingRestaurant !== null}
+        title="Delete restaurant"
       />
     </section>
   )

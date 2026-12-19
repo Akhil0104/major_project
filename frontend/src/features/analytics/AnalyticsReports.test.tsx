@@ -289,6 +289,9 @@ it('renders loading, empty, and API error states on AnalyticsPage', async () => 
 
   renderRoute('/analytics')
   expect(await screen.findByText('Calculating sales analytics...')).toBeTruthy()
+  await waitFor(() => {
+    expect(resolveReq).toBeTypeOf('function')
+  })
 
   resolveReq?.({
     ...sampleAnalytics,

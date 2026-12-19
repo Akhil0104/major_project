@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axios, { AxiosHeaders } from 'axios'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -149,6 +149,9 @@ it('shows loading, empty, and error states for menu categories', async () => {
 
   renderCategoriesRoute()
   expect(await screen.findByText('Loading menu categories...')).toBeTruthy()
+  await waitFor(() => {
+    expect(resolveCategories).toBeTypeOf('function')
+  })
 
   resolveCategories?.([])
   expect(await screen.findByRole('heading', { name: 'No categories yet' })).toBeTruthy()
@@ -322,6 +325,8 @@ it('enforces read-only view for analyst restaurant memberships', async () => {
     target: { value: 'rest-2' },
   })
 
-  expect(await screen.findByText('You do not have permission to view this page')).toBeTruthy()
+  expect(
+    await screen.findByText(/Only restaurant owners and managers can manage menu categories/i),
+  ).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Add category' })).toBeNull()
 })

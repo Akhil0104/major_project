@@ -24,3 +24,7 @@ export async function updateRestaurant(restaurantId: string, input: RestaurantUp
   const response = await apiClient.patch<Restaurant>(`/restaurants/${restaurantId}`, input)
   return response.data
 }
+
+export async function deleteRestaurant(restaurantId: string) {
+  await apiClient.delete(`/restaurants/${restaurantId}`)
+}

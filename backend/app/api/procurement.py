@@ -40,6 +40,7 @@ from app.services.procurement import (
     list_suppliers,
     receive_purchase_order_items,
     reject_purchase_order_record,
+    request_approval_purchase_order_record,
     submit_purchase_order_record,
     update_purchase_order_record,
     update_supplier_catalog_item,
@@ -252,6 +253,26 @@ def update_purchase_order(
         restaurant_id,
         purchase_order_id,
         payload,
+        actor_id=current_user.id,
+        actor_email=current_user.email,
+    )
+
+
+@router.post(
+    "/purchase-orders/{purchase_order_id}/request-approval",
+    response_model=PurchaseOrderResponse,
+)
+def request_approval_purchase_order(
+    restaurant_id: UUID,
+    purchase_order_id: UUID,
+    current_user: CurrentUser,
+    session: DatabaseSession,
+) -> PurchaseOrderResponse:
+    _require_procurement_write_access(session, current_user.id, restaurant_id)
+    return request_approval_purchase_order_record(
+        session,
+        restaurant_id,
+        purchase_order_id,
         actor_id=current_user.id,
         actor_email=current_user.email,
     )

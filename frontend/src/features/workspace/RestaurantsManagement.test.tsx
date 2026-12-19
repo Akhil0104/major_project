@@ -7,6 +7,7 @@ import { ApplicationRoutes } from '../../App'
 import { getBranches } from '../../api/branchApi'
 import {
   createRestaurant,
+  deleteRestaurant,
   getRestaurant,
   getRestaurants,
   updateRestaurant,
@@ -19,6 +20,7 @@ vi.mock('../../api/restaurantApi', () => ({
   getRestaurant: vi.fn(),
   createRestaurant: vi.fn(),
   updateRestaurant: vi.fn(),
+  deleteRestaurant: vi.fn(),
 }))
 
 vi.mock('../../api/branchApi', () => ({
@@ -306,4 +308,42 @@ it('restricts editing on non-owner restaurants and handles unauthorized/cross-te
 
   expect(await screen.findByRole('heading', { name: 'Unable to load restaurant details' })).toBeTruthy()
   expect(screen.getByText('Restaurant was not found.')).toBeTruthy()
+})
+
+it('allows owner to delete a restaurant after confirmation and switches workspace cleanly', async () => {
+  const user = userEvent.setup()
+  vi.mocked(deleteRestaurant).mockResolvedValueOnce()
+
+  renderWorkspaceRoute('/restaurants')
+  expect(await screen.findByRole('link', { name: 'Northstar Bistro' })).toBeTruthy()
+
+  // Non-owner restaurants do not expose Delete
+  expect(screen.queryByRole('button', { name: 'Delete Harbor Kitchen' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Delete Spice Garden' })).toBeNull()
+
+  await user.click(screen.getByRole('button', { name: 'Delete Northstar Bistro' }))
+  const dialog = screen.getByRole('dialog', { name: 'Delete restaurant' })
+  expect(within(dialog).getByText(/Permanently delete "Northstar Bistro"/)).toBeTruthy()
+
+  const remainingWithSecondOwner: Restaurant[] = [
+    ...sampleRestaurants.slice(1),
+    {
+      id: 'rest-4',
+      name: 'Ember Owner Kitchen',
+      timezone: 'Asia/Kolkata',
+      currency: 'INR',
+      role: 'owner',
+      created_at: '2026-01-04T10:00:00Z',
+      updated_at: null,
+    },
+  ]
+  vi.mocked(getRestaurants).mockResolvedValueOnce(remainingWithSecondOwner)
+  await user.click(within(dialog).getByRole('button', { name: 'Delete restaurant' }))
+
+  await waitFor(() => {
+    expect(deleteRestaurant).toHaveBeenCalledWith('rest-1')
+  })
+  expect(await screen.findByText('Deleted "Northstar Bistro".')).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'Northstar Bistro' })).toBeNull()
+  expect(screen.getByRole('link', { name: 'Ember Owner Kitchen' })).toBeTruthy()
 })

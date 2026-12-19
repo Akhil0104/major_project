@@ -40,6 +40,8 @@ vi.mock('./features/auth/authApi', async (importOriginal) => {
   return {
     ...actual,
     authenticate: vi.fn(),
+    refreshSession: vi.fn().mockRejectedValue(new Error('no active session')),
+    logoutSession: vi.fn().mockResolvedValue(undefined),
     fetchCurrentUser: vi.fn().mockResolvedValue({
       id: 'user-1',
       email: 'owner@example.com',
@@ -102,6 +104,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  localStorage.clear()
   vi.clearAllMocks()
 })
 
@@ -135,7 +138,9 @@ it('renders the restaurant directory and switches the active workspace', async (
 it('redirects the legacy root route to the dashboard route', async () => {
   renderRoute('/')
 
-  expect(await screen.findByRole('heading', { name: 'Owner Executive Overview' })).toBeTruthy()
+  expect(
+    await screen.findByRole('heading', { name: 'Owner Executive Overview' }, { timeout: 5000 }),
+  ).toBeTruthy()
 })
 
 it('opens the requested protected page after successful authentication', async () => {
@@ -153,7 +158,7 @@ it('opens the requested protected page after successful authentication', async (
     </MemoryRouter>,
   )
 
-  await user.type(screen.getByLabelText('Email address'), 'owner@example.com')
+  await user.type(await screen.findByLabelText('Email address'), 'owner@example.com')
   await user.type(screen.getByLabelText('Password'), 'correct-password')
   await user.click(screen.getByRole('button', { name: 'Sign in' }))
 

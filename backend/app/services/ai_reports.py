@@ -9,7 +9,11 @@ from openpyxl import Workbook
 from openpyxl.chart import BarChart, Reference
 from sqlalchemy.orm import Session
 
-from app.agents.copilot import _collect_verified_evidence, build_deterministic_copilot_answer
+from app.agents.copilot import (
+    _build_chat_completions_url,
+    _collect_verified_evidence,
+    build_deterministic_copilot_answer,
+)
 from app.core.config import Settings
 from app.schemas.chart_analytics import AiReportMetric, AiReportRequest, AiReportResponse
 from app.services.chart_analytics import build_analytics_charts
@@ -47,7 +51,7 @@ async def _run_qwen_tool_analysis(
         return None, False, None
     assert settings.llm_base_url and settings.llm_model and settings.llm_api_key
 
-    url = f"{settings.llm_base_url.rstrip('/')}/chat/completions"
+    url = _build_chat_completions_url(settings.llm_base_url)
     headers = {"Authorization": f"Bearer {settings.llm_api_key.get_secret_value()}"}
     messages: list[dict[str, Any]] = [
         {

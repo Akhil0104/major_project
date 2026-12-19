@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     database_url: SecretStr | None = Field(default=None, validation_alias="DATABASE_URL")
     jwt_secret: SecretStr | None = None
     access_token_minutes: int = Field(default=20, ge=1, le=1440)
+    refresh_token_days: int = Field(default=14, ge=1, le=90)
     llm_base_url: str | None = None
     llm_api_key: SecretStr | None = None
     llm_model: str | None = None
@@ -48,6 +49,7 @@ class Settings(BaseSettings):
     otp_max_attempts: int = Field(default=5, ge=1, le=20)
     otp_resend_cooldown_seconds: int = Field(default=60, ge=0, le=600)
     otp_rate_limit_per_hour: int = Field(default=10, ge=1, le=100)
+    auto_enable_two_factor_on_register: bool = False
 
     model_config = SettingsConfigDict(
         env_prefix="BIZMIND_",

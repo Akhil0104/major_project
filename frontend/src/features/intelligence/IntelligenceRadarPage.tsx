@@ -5,8 +5,10 @@ import { getApiErrorMessage } from '../../api/client'
 import {
   getIntelligenceRadar,
   getMlAnomalies,
+  getRootCauseAnalysis,
   updateMlAnomalyStatus,
   type BusinessAnomalyItem,
+  type RootCauseAnalysisData,
 } from '../../api/intelligenceApi'
 import type { IntelligenceRadar, IntelligenceSignal, SignalSeverity } from '../../api/types'
 import { InteractiveCard, StaggerContainer, StaggerItem } from '../../components/MotionPrimitives'
@@ -26,6 +28,7 @@ import {
   type DateRangePreset,
 } from '../../components/ui'
 import { dashboardDateRanges } from '../shared/dateRange'
+import { isRouteAllowedForRole } from '../workspace/roleAccess'
 import { useWorkspace } from '../workspace/useWorkspace'
 
 type RadarItem = {
@@ -67,12 +70,13 @@ function IntelligenceRadarPage() {
   const [preset, setPreset] = useState<DateRangePreset>(dateRangePreset)
   const { current } = useMemo(() => dashboardDateRanges(preset), [preset])
 
+  const branchScopeKey = `${restaurant.id}:${selectedBranchId}`
   const [branchSelection, setBranchSelection] = useState<{ syncKey: string; value: string }>({
-    syncKey: selectedBranchId,
+    syncKey: branchScopeKey,
     value: selectedBranchId || 'all',
   })
   const branchFilter =
-    branchSelection.syncKey === selectedBranchId
+    branchSelection.syncKey === branchScopeKey
       ? branchSelection.value
       : selectedBranchId || 'all'
   const activeBranchParam = branchFilter !== 'all' ? branchFilter : undefined
@@ -81,6 +85,7 @@ function IntelligenceRadarPage() {
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [radar, setRadar] = useState<IntelligenceRadar | null>(null)
   const [anomalies, setAnomalies] = useState<BusinessAnomalyItem[]>([])
+  const [rootCause, setRootCause] = useState<RootCauseAnalysisData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reloadToken, setReloadToken] = useState(0)
@@ -95,11 +100,20 @@ function IntelligenceRadarPage() {
       typeof getMlAnomalies === 'function'
         ? getMlAnomalies(restaurant.id).catch(() => [] as BusinessAnomalyItem[])
         : Promise.resolve([] as BusinessAnomalyItem[]),
+      typeof getRootCauseAnalysis === 'function'
+        ? getRootCauseAnalysis(
+            restaurant.id,
+            current.startDate,
+            current.endDate,
+            activeBranchParam,
+          ).catch(() => null)
+        : Promise.resolve(null),
     ])
-      .then(([radarData, anomalyData]) => {
+      .then(([radarData, anomalyData, rcaData]) => {
         if (active) {
           setRadar(radarData)
           setAnomalies(Array.isArray(anomalyData) ? anomalyData : [])
+          setRootCause(rcaData)
           setError(null)
         }
       })
@@ -244,7 +258,7 @@ function IntelligenceRadarPage() {
         />
       ) : radar ? (
         <>
-          <StaggerContainer className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StaggerContainer className="bm-bento-grid grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StaggerItem>
               <StatCard
                 icon={<BrainCircuit aria-hidden="true" size={18} />}
@@ -288,7 +302,7 @@ function IntelligenceRadarPage() {
               <DateRangeSelector onChange={setPreset} value={preset} />
               <FilterDropdown
                 label="Branch"
-                onChange={(value) => setBranchSelection({ syncKey: selectedBranchId, value })}
+                onChange={(value) => setBranchSelection({ syncKey: branchScopeKey, value })}
                 options={[
                   { value: 'all', label: 'All branches' },
                   ...branches.map((branch) => ({
@@ -345,7 +359,7 @@ function IntelligenceRadarPage() {
                 title="No signals to display"
               />
             ) : (
-              <StaggerContainer className="grid gap-4 md:grid-cols-2">
+              <StaggerContainer className="bm-bento-grid grid gap-4 md:grid-cols-2">
                 {filteredItems.map((item) => (
                   <StaggerItem key={item.key}>
                     <InteractiveCard className="flex h-full min-w-0 flex-col justify-between rounded-xl border border-bm-border bg-white p-4 shadow-bm-card">
@@ -379,14 +393,15 @@ function IntelligenceRadarPage() {
                           >
                             View Details
                           </SecondaryButton>
-                          {item.actionRoute && (
-                            <Link
-                              className="font-semibold text-bm-blue-700 hover:underline"
-                              to={item.actionRoute}
-                            >
-                              Inspect →
-                            </Link>
-                          )}
+                          {item.actionRoute &&
+                            isRouteAllowedForRole(item.actionRoute, restaurant.role) && (
+                              <Link
+                                className="font-semibold text-bm-blue-700 hover:underline"
+                                to={item.actionRoute}
+                              >
+                                Inspect →
+                              </Link>
+                            )}
                         </div>
                       </div>
                     </InteractiveCard>
@@ -395,6 +410,88 @@ function IntelligenceRadarPage() {
               </StaggerContainer>
             )}
           </section>
+
+          {rootCause && (
+            <section
+              aria-label="Root cause analysis"
+              className="min-w-0 space-y-4 rounded-2xl border border-bm-border bg-bm-surface p-5 shadow-bm-card"
+            >
+              <div>
+                <h2 className="text-base font-semibold text-bm-text">
+                  Root Cause Analysis &amp; Multi-Agent Findings
+                </h2>
+                <p className="mt-0.5 text-xs text-bm-muted">
+                  Correlates verified PostgreSQL evidence across Sales, Customer, Inventory,
+                  Finance, and Marketing agents. Unverified hypotheses are labeled by confidence.
+                </p>
+              </div>
+              {rootCause.agents.length > 0 && (
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                  {rootCause.agents.map((ag) => (
+                    <div
+                      className="rounded-xl border border-bm-border bg-slate-50 p-3 text-xs"
+                      key={ag.agent}
+                    >
+                      <p className="font-semibold text-bm-text">{ag.agent}</p>
+                      <p className="mt-1 text-bm-muted">{ag.summary}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {rootCause.findings.length === 0 ? (
+                <EmptyState
+                  description="No multi-domain revenue drops, stockouts, payment failures, or margin compressions detected in this period."
+                  title="No root cause issues triggered"
+                />
+              ) : (
+                <div className="grid gap-3 md:grid-cols-2">
+                  {rootCause.findings.map((finding) => (
+                    <article
+                      className="rounded-xl border border-bm-border bg-bm-surface p-4 text-xs shadow-sm"
+                      key={finding.id}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-sm font-semibold text-bm-text">
+                          {finding.detected_problem}
+                        </h3>
+                        <StatusBadge
+                          tone={
+                            finding.confidence_level === 'high'
+                              ? 'critical'
+                              : finding.confidence_level === 'medium'
+                                ? 'warning'
+                                : 'info'
+                          }
+                        >
+                          {finding.confidence_level} confidence
+                        </StatusBadge>
+                      </div>
+                      <p className="mt-1 font-medium text-bm-blue-700">
+                        Affected metric: {finding.affected_metric}
+                      </p>
+                      <p className="mt-1.5 text-bm-muted">{finding.supporting_data}</p>
+                      <div className="mt-2">
+                        <p className="font-semibold text-bm-text">Possible root causes:</p>
+                        <ul className="mt-1 list-disc space-y-0.5 pl-4 text-bm-muted">
+                          {finding.possible_root_causes.map((cause) => (
+                            <li key={cause}>{cause}</li>
+                          ))}
+                        </ul>
+                      </div>
+                      <div className="mt-2">
+                        <p className="font-semibold text-bm-text">Recommended actions:</p>
+                        <ul className="mt-1 list-disc space-y-0.5 pl-4 text-bm-muted">
+                          {finding.recommended_actions.map((act) => (
+                            <li key={act}>{act}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
         </>
       ) : null}
 
@@ -463,11 +560,12 @@ function IntelligenceRadarPage() {
                   </PrimaryButton>
                 </>
               )}
-              {selectedItem.actionRoute && (
-                <Link to={selectedItem.actionRoute}>
-                  <PrimaryButton type="button">Open module</PrimaryButton>
-                </Link>
-              )}
+              {selectedItem.actionRoute &&
+                isRouteAllowedForRole(selectedItem.actionRoute, restaurant.role) && (
+                  <Link to={selectedItem.actionRoute}>
+                    <PrimaryButton type="button">Open module</PrimaryButton>
+                  </Link>
+                )}
             </div>
           </div>
         )}

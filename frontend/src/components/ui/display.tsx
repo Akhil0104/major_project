@@ -43,7 +43,7 @@ export function StatCard({
     )
 
   return (
-    <InteractiveCard className="rounded-xl border border-bm-border bg-white p-5 shadow-bm-card">
+    <InteractiveCard className="bm-card bm-bento-card rounded-xl border border-bm-border bg-white p-5 shadow-bm-card">
       <article>
         <div className="flex items-start justify-between gap-3">
           <p className="text-sm font-medium text-bm-muted">{label}</p>
@@ -82,7 +82,7 @@ export function StatusBadge({
 
 export function LoadingState({ label = 'Loading data...' }: { label?: string }) {
   return (
-    <div className="flex items-center justify-center gap-2 rounded-xl border border-bm-border bg-white p-8 text-sm text-bm-muted" role="status">
+    <div className="bm-card flex items-center justify-center gap-2 rounded-xl border border-bm-border bg-white p-8 text-sm text-bm-muted" role="status">
       <LoaderCircle aria-hidden="true" className="animate-spin text-bm-blue-700" size={18} />
       {label}
     </div>
@@ -99,7 +99,7 @@ export function ErrorState({
   onRetry?: () => void
 }) {
   return (
-    <section className="rounded-xl border border-red-200 bg-red-50 p-5" role="alert">
+    <section className="bm-card rounded-xl border border-red-200 bg-red-50 p-5" role="alert">
       <div className="flex items-start gap-3">
         <AlertCircle aria-hidden="true" className="mt-0.5 shrink-0 text-bm-critical" size={19} />
         <div>

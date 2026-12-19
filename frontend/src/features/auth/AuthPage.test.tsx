@@ -10,6 +10,7 @@ import {
   authenticate,
   confirmPasswordReset,
   requestPasswordReset,
+  resendTwoFactorCode,
   verifyPasswordResetCode,
   verifyTwoFactorCode,
 } from './authApi'
@@ -20,6 +21,7 @@ vi.mock('./authApi', () => ({
   verifyPasswordResetCode: vi.fn(),
   confirmPasswordReset: vi.fn(),
   verifyTwoFactorCode: vi.fn(),
+  resendTwoFactorCode: vi.fn(),
 }))
 
 const tokenResponse: TokenResponse = {
@@ -88,6 +90,18 @@ it('requires matching passwords before registration', async () => {
   expect(authenticate).not.toHaveBeenCalled()
 })
 
+it('shows accessible password strength feedback during registration', async () => {
+  const user = userEvent.setup()
+  renderAuthPage()
+
+  await user.click(screen.getByRole('button', { name: 'Create an account' }))
+  await user.type(screen.getByLabelText('Password'), 'StrongPassword123!')
+
+  const strength = screen.getByRole('progressbar', { name: 'Password strength' })
+  expect(strength.getAttribute('aria-valuenow')).toBe('3')
+  expect(screen.getByText('Strong')).toBeTruthy()
+})
+
 it('submits login credentials and accepts the returned token', async () => {
   const user = userEvent.setup()
   vi.mocked(authenticate).mockResolvedValue(tokenResponse)
@@ -135,6 +149,7 @@ it('displays API errors and disables submission while the request is pending', a
 
   const submitButton = screen.getByRole('button', { name: 'Signing in...' })
   expect(submitButton).toHaveProperty('disabled', true)
+  expect(submitButton.getAttribute('aria-busy')).toBe('true')
 
   await act(async () => {
     rejectRequest({
@@ -269,4 +284,51 @@ it('shows backend-enforced RBAC guidance on sign-in and create-account without s
   expect(screen.getByText('Role-based access control')).toBeTruthy()
   expect(screen.getByText(/Roles cannot be self-assigned during public registration/i)).toBeTruthy()
   expect(screen.queryByRole('combobox', { name: /role/i })).toBeNull()
+})
+
+it('completes two-step verification OTP flow when returned on account registration', async () => {
+  const user = userEvent.setup()
+  vi.mocked(authenticate).mockResolvedValueOnce({
+    requires_two_factor: true,
+    challenge_token: 'reg-challenge-1',
+    expires_in: 300,
+    delivery_channel: 'email',
+    user: {
+      id: 'user-new',
+      email: 'newowner@gmail.com',
+      email_verified: false,
+      two_factor_enabled: true,
+    },
+  })
+  vi.mocked(verifyTwoFactorCode).mockResolvedValueOnce({
+    ...tokenResponse,
+    user: {
+      id: 'user-new',
+      email: 'newowner@gmail.com',
+      email_verified: true,
+      two_factor_enabled: true,
+    },
+  })
+  expect(resendTwoFactorCode).toBeDefined()
+
+  renderAuthPage()
+  await user.click(screen.getByRole('button', { name: 'Create an account' }))
+  await user.type(screen.getByLabelText('Email address'), 'newowner@gmail.com')
+  await user.type(screen.getByLabelText('Password'), 'StrongUserPass123!')
+  await user.type(screen.getByLabelText('Confirm password'), 'StrongUserPass123!')
+  await user.click(screen.getByRole('button', { name: 'Create account' }))
+
+  expect(await screen.findByRole('heading', { name: 'Two-step verification' })).toBeTruthy()
+  expect(screen.getByText('Code sent to newowner@gmail.com')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Resend code in 60s' }).hasAttribute('disabled')).toBe(true)
+
+  for (let i = 0; i < 6; i += 1) {
+    await user.type(screen.getByLabelText(`Verification digit ${i + 1}`), '7')
+  }
+  await user.click(screen.getByRole('button', { name: 'Verify and sign in' }))
+
+  await waitFor(() => {
+    expect(verifyTwoFactorCode).toHaveBeenCalledWith('reg-challenge-1', '777777')
+    expect(screen.getByText('Signed in as newowner@gmail.com')).toBeTruthy()
+  })
 })

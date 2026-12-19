@@ -1,7 +1,6 @@
 import {
   AnimatePresence,
   MotionConfig as FramerMotionConfig,
-  animate,
   motion,
   useReducedMotion,
 } from 'framer-motion'
@@ -32,6 +31,55 @@ export function PageTransition({
     >
       {children}
     </motion.div>
+  )
+}
+
+export function RevealOnView({
+  children,
+  className = '',
+}: {
+  children: ReactNode
+  className?: string
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  const shouldReduceMotion = useReducedMotion()
+
+  useEffect(() => {
+    const element = ref.current
+    if (!element) return
+
+    if (
+      shouldReduceMotion ||
+      typeof IntersectionObserver === 'undefined' ||
+      typeof requestAnimationFrame === 'undefined'
+    ) {
+      element.classList.add('bm-reveal-visible')
+      return
+    }
+
+    let frameId = 0
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return
+        frameId = requestAnimationFrame(() => {
+          element.classList.add('bm-reveal-visible')
+        })
+        observer.disconnect()
+      },
+      { rootMargin: '0px 0px -8%', threshold: 0.08 },
+    )
+
+    observer.observe(element)
+    return () => {
+      observer.disconnect()
+      if (frameId) cancelAnimationFrame(frameId)
+    }
+  }, [shouldReduceMotion])
+
+  return (
+    <div className={`bm-reveal ${className}`} ref={ref}>
+      {children}
+    </div>
   )
 }
 
@@ -118,23 +166,34 @@ export function AnimatedNumber({
   useEffect(() => {
     if (shouldReduceMotion || !parsed) return
     const { prefix, target, decimals, suffix } = parsed
-    const startVal = prevTargetRef.current
+    const startVal = prevTargetRef.current ?? 0
     prevTargetRef.current = target
-    const controls = animate(startVal, target, {
-      duration: 0.5,
-      ease: BIZMIND_EASE,
-      onUpdate(latest) {
+    if (startVal === target) {
+      setAnimatedState({ raw, text: raw })
+      return
+    }
+
+    let frameId = 0
+    const startTime = performance.now()
+    const duration = 550
+    const update = (now: number) => {
+      const progress = Math.min(1, (now - startTime) / duration)
+      const eased = 1 - (1 - progress) ** 3
+      const latest = startVal + (target - startVal) * eased
+      if (progress < 1) {
         const formatted = latest.toLocaleString('en-US', {
           minimumFractionDigits: decimals,
           maximumFractionDigits: decimals,
         })
         setAnimatedState({ raw, text: `${prefix}${formatted}${suffix}` })
-      },
-      onComplete() {
+        frameId = requestAnimationFrame(update)
+      } else {
         setAnimatedState({ raw, text: raw })
-      },
-    })
-    return () => controls.stop()
+      }
+    }
+
+    frameId = requestAnimationFrame(update)
+    return () => cancelAnimationFrame(frameId)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [raw, shouldReduceMotion])
 

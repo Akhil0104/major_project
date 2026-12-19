@@ -63,7 +63,7 @@ function ChartCard({
   children: ReactNode
 }) {
   return (
-    <section className="min-w-0 rounded-2xl border border-bm-border bg-white p-5 shadow-bm-card">
+    <section className="min-w-0 rounded-2xl border border-bm-border bg-bm-surface p-5 shadow-bm-card">
       <div className="mb-3">
         <h4 className="text-sm font-semibold text-bm-text">{title}</h4>
         {subtitle && <p className="mt-0.5 text-xs text-bm-muted">{subtitle}</p>}
@@ -84,9 +84,25 @@ export default function BiDashboardSection({
   const [startDate, setStartDate] = useState(() => isoDaysAgo(29))
   const [endDate, setEndDate] = useState(() => isoDaysAgo(0))
   const [granularity, setGranularity] = useState<BiGranularity>('daily')
-  const [branchId, setBranchId] = useState<string>(initialBranchId ?? '')
-  const [categoryId, setCategoryId] = useState<string>('')
-  const [itemName, setItemName] = useState<string>('')
+  const [scopeSelection, setScopeSelection] = useState<{
+    scopeKey: string
+    branchId: string
+    categoryId: string
+    itemName: string
+  }>({
+    scopeKey: `${restaurantId}:${initialBranchId ?? ''}`,
+    branchId: initialBranchId ?? '',
+    categoryId: '',
+    itemName: '',
+  })
+
+  const currentScopeKey = `${restaurantId}:${initialBranchId ?? ''}`
+  const branchId =
+    scopeSelection.scopeKey === currentScopeKey
+      ? scopeSelection.branchId
+      : (initialBranchId ?? '')
+  const categoryId = scopeSelection.scopeKey === currentScopeKey ? scopeSelection.categoryId : ''
+  const itemName = scopeSelection.scopeKey === currentScopeKey ? scopeSelection.itemName : ''
 
   const [data, setData] = useState<BiDashboardResponse | null>(null)
   const [loading, setLoading] = useState(true)
@@ -117,6 +133,7 @@ export default function BiDashboardSection({
         if (!active) return
         setLoading(true)
         setError(null)
+        setData((prev) => (prev && prev.restaurant_id === restaurantId ? prev : null))
         return getBiDashboard(restaurantId, {
           start_date: startDate,
           end_date: endDate,
@@ -165,7 +182,7 @@ export default function BiDashboardSection({
 
   return (
     <section aria-label="Business Intelligence Analytics" className="space-y-6">
-      <div className="rounded-2xl border border-bm-border bg-white p-5 shadow-bm-card">
+      <div className="rounded-2xl border border-bm-border bg-bm-surface p-5 shadow-bm-card">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-bm-text">
@@ -185,7 +202,7 @@ export default function BiDashboardSection({
             Date Preset
             <select
               aria-label="Date preset"
-              className="mt-1 w-full rounded-xl border border-bm-border bg-white px-3 py-2 text-sm text-bm-text"
+              className="mt-1 w-full rounded-xl border border-bm-border bg-bm-surface px-3 py-2 text-sm text-bm-text"
               onChange={(e) => handlePresetChange(e.target.value as DatePreset)}
               value={preset}
             >
@@ -226,13 +243,14 @@ export default function BiDashboardSection({
             Granularity
             <select
               aria-label="Granularity"
-              className="mt-1 w-full rounded-xl border border-bm-border bg-white px-3 py-2 text-sm text-bm-text"
+              className="mt-1 w-full rounded-xl border border-bm-border bg-bm-surface px-3 py-2 text-sm text-bm-text"
               onChange={(e) => setGranularity(e.target.value as BiGranularity)}
               value={granularity}
             >
               <option value="daily">Daily</option>
               <option value="weekly">Weekly</option>
               <option value="monthly">Monthly</option>
+              <option value="yearly">Yearly</option>
             </select>
           </label>
 
@@ -240,8 +258,15 @@ export default function BiDashboardSection({
             Branch
             <select
               aria-label="BI Branch filter"
-              className="mt-1 w-full rounded-xl border border-bm-border bg-white px-3 py-2 text-sm text-bm-text"
-              onChange={(e) => setBranchId(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-bm-border bg-bm-surface px-3 py-2 text-sm text-bm-text"
+              onChange={(e) =>
+                setScopeSelection({
+                  scopeKey: currentScopeKey,
+                  branchId: e.target.value,
+                  categoryId,
+                  itemName,
+                })
+              }
               value={branchId}
             >
               <option value="">All branches</option>
@@ -257,8 +282,15 @@ export default function BiDashboardSection({
             Menu Category
             <select
               aria-label="Menu category filter"
-              className="mt-1 w-full rounded-xl border border-bm-border bg-white px-3 py-2 text-sm text-bm-text"
-              onChange={(e) => setCategoryId(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-bm-border bg-bm-surface px-3 py-2 text-sm text-bm-text"
+              onChange={(e) =>
+                setScopeSelection({
+                  scopeKey: currentScopeKey,
+                  branchId,
+                  categoryId: e.target.value,
+                  itemName,
+                })
+              }
               value={categoryId}
             >
               <option value="">All categories</option>
@@ -274,8 +306,15 @@ export default function BiDashboardSection({
             Product
             <select
               aria-label="Product filter"
-              className="mt-1 w-full rounded-xl border border-bm-border bg-white px-3 py-2 text-sm text-bm-text"
-              onChange={(e) => setItemName(e.target.value)}
+              className="mt-1 w-full rounded-xl border border-bm-border bg-bm-surface px-3 py-2 text-sm text-bm-text"
+              onChange={(e) =>
+                setScopeSelection({
+                  scopeKey: currentScopeKey,
+                  branchId,
+                  categoryId,
+                  itemName: e.target.value,
+                })
+              }
               value={itemName}
             >
               <option value="">All products</option>
@@ -298,7 +337,7 @@ export default function BiDashboardSection({
 
       {!loading && error && <ErrorState message={error} title="BI Analytics unavailable" />}
 
-      {!loading && data && (
+      {!loading && data && data.restaurant_id === restaurantId && (
         <>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard
@@ -322,9 +361,31 @@ export default function BiDashboardSection({
               value={Number(data.kpis.units_sold).toLocaleString()}
             />
             <StatCard
-              detail="Requires recipe cost data"
+              detail={
+                data.kpis.gross_profit_margin !== null && data.kpis.gross_profit_margin !== undefined
+                  ? `COGS: ${formatMoney(data.kpis.currency, data.kpis.cogs ?? '0')} · Margin: ${data.kpis.gross_profit_margin}%`
+                  : 'Requires recipe cost data'
+              }
               label="Gross Profit"
               value={formatMoney(data.kpis.currency, data.kpis.gross_profit)}
+            />
+            <StatCard
+              detail={
+                data.kpis.food_cost_status === 'healthy'
+                  ? 'Healthy (< 28%)'
+                  : data.kpis.food_cost_status === 'warning'
+                    ? 'Monitor (28–35%)'
+                    : data.kpis.food_cost_status === 'high'
+                      ? 'High (> 35%)'
+                      : 'COGS / Food Revenue'
+              }
+              label="Food Cost %"
+              value={
+                data.kpis.food_cost_percentage !== null &&
+                data.kpis.food_cost_percentage !== undefined
+                  ? `${data.kpis.food_cost_percentage}%`
+                  : 'Unavailable'
+              }
             />
             <StatCard
               detail="Current branch stock value"
@@ -340,6 +401,52 @@ export default function BiDashboardSection({
               detail="Active ML sales forecast"
               label="Forecasted Revenue"
               value={formatMoney(data.kpis.currency, data.kpis.forecasted_revenue)}
+            />
+            <StatCard
+              detail="Operational expenses in range"
+              label="Total Expenses"
+              value={formatMoney(data.kpis.currency, data.kpis.total_expenses ?? '0')}
+            />
+            <StatCard
+              detail="Revenue minus expenses & waste"
+              label="Net Profit"
+              value={formatMoney(data.kpis.currency, data.kpis.net_profit ?? '0')}
+            />
+            <StatCard
+              detail="Net profit / total revenue"
+              label="Profit Margin"
+              value={
+                data.kpis.profit_margin !== null && data.kpis.profit_margin !== undefined
+                  ? `${data.kpis.profit_margin}%`
+                  : 'Unavailable'
+              }
+            />
+            <StatCard
+              detail={
+                data.kpis.sales_growth_pct !== null && data.kpis.sales_growth_pct !== undefined
+                  ? `${data.kpis.sales_growth_pct}% vs prior period`
+                  : 'Prior period comparison'
+              }
+              label="Sales Growth"
+              value={
+                data.kpis.sales_growth_pct !== null && data.kpis.sales_growth_pct !== undefined
+                  ? `${data.kpis.sales_growth_pct}%`
+                  : 'Unavailable'
+              }
+            />
+            <StatCard
+              detail={
+                data.kpis.customer_growth_pct !== null && data.kpis.customer_growth_pct !== undefined
+                  ? `${data.kpis.customer_growth_pct}% growth vs prior`
+                  : 'Registered customers'
+              }
+              label="Total Customers"
+              value={String(data.kpis.total_customers ?? 0)}
+            />
+            <StatCard
+              detail="Active menu catalog items"
+              label="Total Products"
+              value={String(data.kpis.total_products ?? 0)}
             />
           </div>
 
@@ -572,25 +679,41 @@ export default function BiDashboardSection({
             </ChartCard>
 
             {/* 10. Waste Analytics */}
-            <ChartCard subtitle="Food waste quantity and estimated cost over time" title="10. Waste Analytics">
+            <ChartCard subtitle="Food waste quantity, cost over time, and category breakdown" title="10. Waste Analytics">
               {data.waste_trends.length === 0 ? (
                 <EmptyState description="Record waste entries to analyze food waste trends." title="No waste records" />
               ) : (
-                <div className="h-64 w-full">
-                  <ResponsiveContainer height="100%" width="100%">
-                    <AreaChart
-                      data={data.waste_trends.map((w) => ({
-                        label: w.label,
-                        cost: Number(w.waste_cost),
-                      }))}
-                    >
-                      <CartesianGrid stroke="#e8edf4" strokeDasharray="3 3" vertical={false} />
-                      <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                      <YAxis tick={{ fontSize: 11 }} />
-                      <Tooltip formatter={(v) => formatMoney(data.kpis.currency, Number(v))} />
-                      <Area dataKey="cost" fill="#fecdd3" name="Waste Cost" stroke="#e11d48" />
-                    </AreaChart>
-                  </ResponsiveContainer>
+                <div className="space-y-3">
+                  <div className="h-56 w-full">
+                    <ResponsiveContainer height="100%" width="100%">
+                      <AreaChart
+                        data={data.waste_trends.map((w) => ({
+                          label: w.label,
+                          cost: Number(w.waste_cost),
+                        }))}
+                      >
+                        <CartesianGrid stroke="#e8edf4" strokeDasharray="3 3" vertical={false} />
+                        <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                        <YAxis tick={{ fontSize: 11 }} />
+                        <Tooltip formatter={(v) => formatMoney(data.kpis.currency, Number(v))} />
+                        <Area dataKey="cost" fill="#fecdd3" name="Waste Cost" stroke="#e11d48" />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
+                  {data.waste_by_category && data.waste_by_category.length > 0 && (
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                      {data.waste_by_category.map((wc) => (
+                        <div className="rounded-xl bg-slate-50 px-3 py-2 text-xs" key={wc.category}>
+                          <span className="block font-medium capitalize text-bm-muted">
+                            {wc.category.replace(/_/g, ' ')}
+                          </span>
+                          <span className="font-semibold text-bm-text">
+                            {formatMoney(data.kpis.currency, wc.waste_cost)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </ChartCard>
@@ -713,6 +836,79 @@ export default function BiDashboardSection({
                       </LineChart>
                     </ResponsiveContainer>
                   </div>
+                </div>
+              )}
+            </ChartCard>
+
+            {/* 15. Profit & Loss */}
+            <ChartCard subtitle="Revenue vs expenses & waste vs net profit" title="15. Profit & Loss">
+              {(data.profit_and_loss ?? []).length === 0 ? (
+                <EmptyState description="Record sales and expenses to compute period Profit & Loss." title="No P&L data" />
+              ) : (
+                <div className="h-64 w-full">
+                  <ResponsiveContainer height="100%" width="100%">
+                    <BarChart
+                      data={(data.profit_and_loss ?? []).map((p) => ({
+                        label: p.label,
+                        revenue: Number(p.revenue),
+                        expenses: Number(p.expenses),
+                        net_profit: Number(p.net_profit),
+                      }))}
+                    >
+                      <CartesianGrid stroke="#e8edf4" strokeDasharray="3 3" vertical={false} />
+                      <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                      <YAxis tick={{ fontSize: 11 }} />
+                      <Tooltip formatter={(v) => formatMoney(data.kpis.currency, Number(v))} />
+                      <Bar dataKey="revenue" fill="#2563eb" name="Revenue" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="expenses" fill="#d97706" name="Expenses & Waste" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="net_profit" fill="#16a34a" name="Net Profit" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </ChartCard>
+
+            {/* 16. Customer Growth */}
+            <ChartCard subtitle="New registered customers vs ordering customers" title="16. Customer Growth">
+              {(data.customer_growth ?? []).length === 0 ? (
+                <EmptyState description="Add customer records linked to orders to track customer growth." title="No customer growth data" />
+              ) : (
+                <div className="h-64 w-full">
+                  <ResponsiveContainer height="100%" width="100%">
+                    <BarChart data={data.customer_growth}>
+                      <CartesianGrid stroke="#e8edf4" strokeDasharray="3 3" vertical={false} />
+                      <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                      <YAxis tick={{ fontSize: 11 }} />
+                      <Tooltip />
+                      <Bar dataKey="new_customers" fill="#7c3aed" name="New Customers" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="ordering_customers" fill="#0d9488" name="Ordering Customers" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </ChartCard>
+
+            {/* 17. Payment Status */}
+            <ChartCard subtitle="Paid, failed, pending, and refunded transactions" title="17. Payment Status">
+              {(data.payment_status_distribution ?? []).length === 0 ? (
+                <EmptyState description="Record payment transactions to inspect payment status breakdown." title="No payment status data" />
+              ) : (
+                <div className="h-64 w-full">
+                  <ResponsiveContainer height="100%" width="100%">
+                    <BarChart
+                      data={(data.payment_status_distribution ?? []).map((p) => ({
+                        status: p.status,
+                        count: p.count,
+                        amount: Number(p.amount),
+                      }))}
+                    >
+                      <CartesianGrid stroke="#e8edf4" strokeDasharray="3 3" vertical={false} />
+                      <XAxis dataKey="status" tick={{ fontSize: 11 }} />
+                      <YAxis tick={{ fontSize: 11 }} />
+                      <Tooltip />
+                      <Bar dataKey="count" fill="#2563eb" name="Transactions" radius={[6, 6, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
                 </div>
               )}
             </ChartCard>

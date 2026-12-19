@@ -1,10 +1,20 @@
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 
 from app.schemas.common import InputSchema, ListResponse, ResponseSchema
+
+WasteCategory = Literal[
+    "expired",
+    "over_preparation",
+    "spoilage",
+    "preparation_mistakes",
+    "damaged",
+    "unsold",
+]
 
 
 class WasteEntry(InputSchema):
@@ -13,6 +23,7 @@ class WasteEntry(InputSchema):
     quantity: Decimal = Field(gt=0, max_digits=18, decimal_places=4)
     unit: str = Field(min_length=1, max_length=32)
     reason: str = Field(min_length=1, max_length=64)
+    waste_category: WasteCategory = "over_preparation"
 
     @field_validator("item_name", "unit", "reason")
     @classmethod
@@ -49,6 +60,7 @@ class WasteRecordResponse(ResponseSchema):
     quantity: Decimal
     unit: str
     reason: str
+    waste_category: WasteCategory = "over_preparation"
     estimated_cost: Decimal | None = None
     created_at: datetime | None
 
@@ -63,6 +75,13 @@ class WasteSummaryItem(BaseModel):
     record_count: int
 
 
+class WasteCategorySummaryItem(BaseModel):
+    waste_category: str
+    wasted_quantity: Decimal
+    waste_cost: Decimal
+    record_count: int
+
+
 class WasteSummaryResponse(BaseModel):
     restaurant_id: UUID
     branch_id: UUID | None = None
@@ -71,3 +90,4 @@ class WasteSummaryResponse(BaseModel):
     end_date: date
     total_waste_cost: Decimal = Decimal("0.0000")
     items: list[WasteSummaryItem]
+    by_category: list[WasteCategorySummaryItem] = []

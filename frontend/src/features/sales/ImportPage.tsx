@@ -1,5 +1,4 @@
 import { Download, FileSpreadsheet, Upload } from 'lucide-react'
-import { motion } from 'framer-motion'
 import { useEffect, useMemo, useState, type DragEvent, type FormEvent } from 'react'
 import { getApiErrorMessage } from '../../api/client'
 import {
@@ -12,7 +11,6 @@ import {
 import { getSalesImports, importSales, previewSalesImport } from '../../api/salesApi'
 import type { ImportBatchRecord, ImportPreview } from '../../api/types'
 import { FormSelect, PageHeader, SecondaryButton, StatusBadge } from '../../components/ui'
-import { BIZMIND_EASE } from '../../components/motionConfig'
 import { formatRestaurantTimestamp } from '../workspace/restaurantValidation'
 import { useWorkspace } from '../workspace/useWorkspace'
 
@@ -37,12 +35,13 @@ function ImportPage({ embedded = false, onImported }: ImportPageProps = {}) {
     [branches],
   )
   const defaultActiveBranchId = activeBranches.find((b) => b.id === selectedBranchId)?.id ?? ''
+  const branchScopeKey = `${restaurant.id}:${selectedBranchId}`
   const [branchSelection, setBranchSelection] = useState<{ syncKey: string; value: string }>({
-    syncKey: selectedBranchId,
+    syncKey: branchScopeKey,
     value: defaultActiveBranchId,
   })
   const branchId =
-    branchSelection.syncKey === selectedBranchId ? branchSelection.value : defaultActiveBranchId
+    branchSelection.syncKey === branchScopeKey ? branchSelection.value : defaultActiveBranchId
 
   const [datasetType, setDatasetType] = useState<DatasetType>('sales')
   const [file, setFile] = useState<File | null>(null)
@@ -57,6 +56,7 @@ function ImportPage({ embedded = false, onImported }: ImportPageProps = {}) {
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const importStep = message ? 3 : preview || excelPreview ? 2 : file ? 1 : 0
 
   useEffect(() => {
     let active = true
@@ -79,6 +79,7 @@ function ImportPage({ embedded = false, onImported }: ImportPageProps = {}) {
     targetFile: File,
     opts?: { sheetName?: string; mapping?: Record<string, string> },
   ) {
+    if (!canManage) return
     setError(null)
     setMessage(null)
     setBusy(true)
@@ -114,6 +115,7 @@ function ImportPage({ embedded = false, onImported }: ImportPageProps = {}) {
   }
 
   async function handleImport() {
+    if (!canManage) return
     if (!file) return
     if (useExcelPipeline && excelPreview?.can_import) {
       setError(null)
@@ -222,8 +224,32 @@ function ImportPage({ embedded = false, onImported }: ImportPageProps = {}) {
         </div>
       )}
 
-      <div className="rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <div
+        aria-label={`Import progress: step ${importStep + 1} of 4`}
+        className="bm-operation-toolbar grid grid-cols-4 gap-2 p-3"
+        role="status"
+      >
+        {['Upload', 'File selected', 'Preview', 'Complete'].map((label, index) => (
+          <div
+            className={`rounded-lg px-2 py-2 text-center text-xs font-semibold transition ${
+              index === importStep
+                ? 'bg-bm-navy-900 text-white'
+                : index < importStep
+                  ? 'bg-bm-blue-100 text-bm-blue-700'
+                  : 'text-bm-muted'
+            }`}
+            key={label}
+          >
+            {index + 1}. {label}
+          </div>
+        ))}
+      </div>
+
+      <div
+        className="bm-import-step rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card"
+        data-step="upload"
+      >
+        <div className="bm-operation-toolbar flex flex-wrap items-center justify-between gap-2 p-4">
           <p className="text-sm font-semibold text-bm-text">Upload Excel (.xlsx) or CSV (.csv)</p>
           <StatusBadge tone="info">Max 5 MB · 5,000 rows</StatusBadge>
         </div>
@@ -235,7 +261,7 @@ function ImportPage({ embedded = false, onImported }: ImportPageProps = {}) {
         <form className="mt-5 space-y-4" onSubmit={handlePreview}>
           <div className="grid gap-4 sm:grid-cols-2">
             <FormSelect
-              disabled={busy}
+              disabled={busy || !canManage}
               label="Dataset type"
               onChange={(event) => {
                 setDatasetType(event.target.value as DatasetType)
@@ -254,10 +280,10 @@ function ImportPage({ embedded = false, onImported }: ImportPageProps = {}) {
 
             {activeBranches.length > 0 && (
               <FormSelect
-                disabled={busy}
+                disabled={busy || !canManage}
                 label="Target branch (optional)"
                 onChange={(event) => {
-                  setBranchSelection({ syncKey: selectedBranchId, value: event.target.value })
+                  setBranchSelection({ syncKey: branchScopeKey, value: event.target.value })
                   setPreview(null)
                   setExcelPreview(null)
                 }}
@@ -290,6 +316,7 @@ function ImportPage({ embedded = false, onImported }: ImportPageProps = {}) {
               <input
                 accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 className="mt-2 block w-full rounded-lg border border-bm-border bg-white p-2 text-sm file:mr-4 file:rounded-md file:border-0 file:bg-bm-blue-100 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-bm-blue-700"
+                disabled={!canManage}
                 onChange={(event) => {
                   setFile(event.target.files?.[0] ?? null)
                   setPreview(null)
@@ -312,7 +339,7 @@ function ImportPage({ embedded = false, onImported }: ImportPageProps = {}) {
 
           <button
             className="rounded-lg bg-bm-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-bm-navy-900 disabled:opacity-60"
-            disabled={!file || busy}
+            disabled={!file || busy || !canManage}
             type="submit"
           >
             {busy ? 'Validating...' : 'Preview import'}
@@ -330,30 +357,31 @@ function ImportPage({ embedded = false, onImported }: ImportPageProps = {}) {
         </div>
       )}
       {error && (
-        <p className="rounded-lg bg-red-50 p-4 text-sm text-red-800" role="alert">
+        <p aria-live="assertive" className="rounded-lg bg-red-50 p-4 text-sm text-red-800" role="alert">
           {error}
         </p>
       )}
       {message && (
-        <motion.p
-          animate={{ opacity: 1, y: 0 }}
-          className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-900"
-          initial={{ opacity: 0, y: -6 }}
+        <p
+          aria-live="polite"
+          className="bm-import-step rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-900"
           role="status"
-          transition={{ duration: 0.2, ease: BIZMIND_EASE }}
         >
           {message}
-        </motion.p>
+        </p>
       )}
 
       {preview && (
-        <section className="rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card">
+        <section
+          className="bm-import-step rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card"
+          data-step="preview"
+        >
           <h3 className="font-semibold text-bm-text">
             {preview.valid ? 'File is ready to import' : 'Review validation issues'}
           </h3>
           <p className="mt-2 text-sm text-bm-muted">{preview.row_count} valid data rows found.</p>
           {preview.issues.length > 0 && (
-            <ul className="mt-4 space-y-2 text-sm text-red-700">
+            <ul aria-live="polite" className="mt-4 space-y-2 text-sm text-red-700">
               {preview.issues.map((issue, index) => (
                 <li key={`${issue.row}-${index}`}>
                   {issue.row > 0 ? `Row ${issue.row}: ` : ''}
@@ -376,7 +404,10 @@ function ImportPage({ embedded = false, onImported }: ImportPageProps = {}) {
       )}
 
       {excelPreview && (
-        <section className="space-y-4 rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card">
+        <section
+          className="bm-import-step space-y-4 rounded-2xl border border-bm-border bg-white p-6 shadow-bm-card"
+          data-step="mapping"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-semibold text-bm-text">
               Excel preview — {excelPreview.selected_sheet}
@@ -461,7 +492,7 @@ function ImportPage({ embedded = false, onImported }: ImportPageProps = {}) {
           )}
 
           {excelPreview.row_errors.length > 0 && (
-            <ul className="space-y-1 text-xs text-red-700">
+            <ul aria-live="polite" className="space-y-1 text-xs text-red-700">
               {excelPreview.row_errors.map((err, idx) => (
                 <li key={`${err.row}-${idx}`}>
                   {err.row > 0 ? `Row ${err.row}: ` : ''}

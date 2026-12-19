@@ -9,19 +9,19 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Receipt,
-  Sparkles,
   Store,
   UsersRound,
   Utensils,
   UserRound,
   Settings2,
   GitBranch,
+  Moon,
+  Sun,
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
-import { BIZMIND_EASE } from '../../../components/motionConfig'
 import { isRouteAllowedForRole, ROLE_META, type AppRole } from '../roleAccess'
 
 type SidebarProps = {
@@ -30,6 +30,8 @@ type SidebarProps = {
   collapsed: boolean
   onToggleCollapse: () => void
   activeRole?: AppRole
+  userEmail?: string
+  onSignOut?: () => void
 }
 
 type NavigationItem = {
@@ -71,10 +73,7 @@ const OWNER_SECTIONS: NavigationSection[] = [
   {
     label: 'AI Intelligence',
     icon: BrainCircuit,
-    items: [
-      { label: 'Intelligence Radar', to: '/ai-insights', icon: BrainCircuit },
-      { label: 'AI Copilot', to: '/copilot', icon: Sparkles },
-    ],
+    items: [{ label: 'Intelligence Radar', to: '/ai-insights', icon: BrainCircuit }],
   },
   {
     label: 'Administration',
@@ -112,10 +111,7 @@ const MANAGER_SECTIONS: NavigationSection[] = [
   {
     label: 'AI Intelligence',
     icon: BrainCircuit,
-    items: [
-      { label: 'Intelligence Radar', to: '/ai-insights', icon: BrainCircuit },
-      { label: 'AI Copilot', to: '/copilot', icon: Sparkles },
-    ],
+    items: [{ label: 'Intelligence Radar', to: '/ai-insights', icon: BrainCircuit }],
   },
   {
     label: 'Account',
@@ -136,15 +132,16 @@ const ANALYST_SECTIONS: NavigationSection[] = [
     items: [
       { label: 'Sales Overview', to: '/sales', icon: CircleDollarSign },
       { label: 'Analytics', to: '/analytics', icon: BarChart3 },
+      { label: 'Menu Profitability', to: '/menu-profitability', icon: Utensils },
+      { label: 'Demand Forecasting', to: '/forecasts', icon: PackageOpen },
+      { label: 'Reports', to: '/reports', icon: Receipt },
+      { label: 'Ingredient Planning', to: '/ingredient-planner', icon: Boxes },
     ],
   },
   {
     label: 'AI Intelligence',
     icon: BrainCircuit,
-    items: [
-      { label: 'Intelligence Radar', to: '/ai-insights', icon: BrainCircuit },
-      { label: 'AI Copilot', to: '/copilot', icon: Sparkles },
-    ],
+    items: [{ label: 'Intelligence Radar', to: '/ai-insights', icon: BrainCircuit }],
   },
   {
     label: 'Account',
@@ -159,24 +156,170 @@ const SECTIONS_BY_ROLE: Record<AppRole, NavigationSection[]> = {
   analyst: ANALYST_SECTIONS,
 }
 
+type Theme = 'light' | 'dark'
+
+function readTheme(): Theme {
+  return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'
+}
+
+function ThemeToggle({ collapsed }: { collapsed: boolean }) {
+  const [theme, setTheme] = useState<Theme>(readTheme)
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    document.documentElement.style.colorScheme = theme
+    localStorage.setItem('bizmind-theme', theme)
+  }, [theme])
+
+  const nextTheme = theme === 'dark' ? 'light' : 'dark'
+  const label = `Switch to ${nextTheme} theme`
+
+  return (
+    <button
+      aria-label={label}
+      aria-pressed={theme === 'dark'}
+      className={`bm-theme-toggle flex min-h-10 items-center rounded-lg text-sm font-medium text-slate-300 transition hover:bg-white/10 hover:text-white ${collapsed ? 'justify-center' : 'gap-3 px-3'
+        }`}
+      onClick={() => setTheme(nextTheme)}
+      title={label}
+      type="button"
+    >
+      {theme === 'dark' ? (
+        <Sun aria-hidden="true" size={18} />
+      ) : (
+        <Moon aria-hidden="true" size={18} />
+      )}
+      {!collapsed && <span>{theme === 'dark' ? 'Light theme' : 'Dark theme'}</span>}
+    </button>
+  )
+}
+
+function AccountProfile({
+  collapsed,
+  activeRole,
+  userEmail,
+  onSignOut,
+  onNavigate,
+}: {
+  collapsed: boolean
+  activeRole: AppRole
+  userEmail?: string
+  onSignOut?: () => void
+  onNavigate?: () => void
+}) {
+  const initials =
+    userEmail
+      ?.split('@')[0]
+      .split(/[._-]/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase())
+      .join('') || 'BM'
+
+  return (
+    <div
+      className={`mt-3 border-t border-white/10 pt-3 ${collapsed ? 'flex justify-center' : ''}`}
+    >
+      <Link
+        aria-label="Open profile"
+        className={`flex min-h-12 items-center rounded-xl text-white transition hover:bg-white/10 ${collapsed ? 'justify-center' : 'gap-3 px-3'
+          }`}
+          onClick={onNavigate}
+        to="/profile"
+      >
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-bm-blue-600 text-xs font-bold text-white">
+          {initials}
+        </span>
+        {!collapsed && (
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-semibold">
+              {userEmail ?? 'BizMind account'}
+            </span>
+            <span className="mt-0.5 block text-[10px] font-semibold tracking-wide text-slate-400">
+              {ROLE_META[activeRole].label} · PROFILE
+            </span>
+          </span>
+        )}
+      </Link>
+      {!collapsed && onSignOut && (
+        <button
+          className="mt-1 w-full rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-400 transition hover:bg-white/10 hover:text-white"
+          onClick={() => {
+            onSignOut?.()
+            onNavigate?.()
+          }}
+          type="button"
+        >
+          Sign out
+        </button>
+      )}
+    </div>
+  )
+}
+
 function NavigationContent({
   collapsed,
   onNavigate,
-  pillLayoutId,
   activeRole = 'owner',
+  userEmail,
+  onSignOut,
 }: {
   collapsed: boolean
   onNavigate?: () => void
-  pillLayoutId: string
   activeRole?: AppRole
+  userEmail?: string
+  onSignOut?: () => void
 }) {
   const { pathname } = useLocation()
+  const navRef = useRef<HTMLElement>(null)
+  const activeLinkRef = useRef<HTMLAnchorElement | null>(null)
+  const indicatorRef = useRef<HTMLSpanElement>(null)
   const visibleSections = SECTIONS_BY_ROLE[activeRole]
     .map((section) => ({
       ...section,
       items: section.items.filter((item) => isRouteAllowedForRole(item.to, activeRole)),
     }))
     .filter((section) => section.items.length > 0)
+
+  useEffect(() => {
+    const nav = navRef.current
+    if (!nav) return
+
+    let frameId = 0
+    const positionIndicator = () => {
+      const activeLink = activeLinkRef.current
+      const indicator = indicatorRef.current
+      if (!activeLink || !indicator) return
+
+      const navRect = nav.getBoundingClientRect()
+      const linkRect = activeLink.getBoundingClientRect()
+      indicator.style.setProperty('--indicator-left', `${linkRect.left - navRect.left}px`)
+      indicator.style.setProperty(
+        '--indicator-y',
+        `${linkRect.top - navRect.top + nav.scrollTop}px`,
+      )
+      indicator.style.setProperty('--indicator-width', `${linkRect.width}px`)
+      indicator.style.setProperty('--indicator-height', `${linkRect.height}px`)
+    }
+
+    const scheduleIndicator = () => {
+      if (typeof window.requestAnimationFrame !== 'function') {
+        positionIndicator()
+        return
+      }
+      if (frameId) window.cancelAnimationFrame(frameId)
+      frameId = window.requestAnimationFrame(positionIndicator)
+    }
+
+    scheduleIndicator()
+    window.addEventListener('resize', scheduleIndicator)
+    nav.addEventListener('scroll', scheduleIndicator)
+    return () => {
+      window.removeEventListener('resize', scheduleIndicator)
+      nav.removeEventListener('scroll', scheduleIndicator)
+      if (frameId) window.cancelAnimationFrame(frameId)
+    }
+  }, [activeRole, collapsed, pathname])
 
   function isRouteActive(to: string, navLinkActive: boolean) {
     if (navLinkActive) return true
@@ -207,9 +350,11 @@ function NavigationContent({
 
       <nav
         aria-label="Main navigation"
-        className={`mt-7 flex-1 space-y-3 overflow-y-auto pb-5 ${collapsed ? 'overflow-x-visible' : ''
+        className={`bm-shell-nav mt-7 flex-1 space-y-3 overflow-y-auto pb-5 ${collapsed ? 'overflow-x-visible' : ''
           }`}
+        ref={navRef}
       >
+        <span aria-hidden="true" className="bm-active-indicator" ref={indicatorRef} />
         {visibleSections.map(({ label, icon: SectionIcon, items }) => (
           <details className="group/nav-section" key={label} open>
             <summary
@@ -235,7 +380,7 @@ function NavigationContent({
                     aria-label={collapsed ? itemLabel : undefined}
                     className={({ isActive }) => {
                       const active = isRouteActive(to, isActive)
-                      return `group/nav-item relative flex min-h-9 items-center rounded-lg text-[13px] font-medium transition-colors ${collapsed ? 'justify-center px-0' : 'gap-3 px-3'
+                      return `group/nav-item relative z-10 flex min-h-9 items-center rounded-lg text-[13px] font-medium transition-colors ${collapsed ? 'justify-center px-0' : 'gap-3 px-3'
                       } ${active
                         ? 'text-white'
                         : 'text-slate-300 hover:bg-white/5 hover:text-white'
@@ -243,6 +388,11 @@ function NavigationContent({
                     }}
                     end={to === '/dashboard'}
                     onClick={onNavigate}
+                    ref={(element) => {
+                      if (isRouteActive(to, Boolean(element?.getAttribute('aria-current')))) {
+                        activeLinkRef.current = element
+                      }
+                    }}
                     title={collapsed ? itemLabel : undefined}
                     to={to}
                   >
@@ -250,14 +400,6 @@ function NavigationContent({
                       const active = isRouteActive(to, isActive)
                       return (
                         <>
-                          {active && (
-                            <motion.span
-                              aria-hidden="true"
-                              className="absolute inset-0 rounded-lg bg-white/12 shadow-sm"
-                              layoutId={pillLayoutId}
-                              transition={{ duration: 0.2, ease: BIZMIND_EASE }}
-                            />
-                          )}
                           <Icon
                             aria-hidden="true"
                             className="relative z-10 shrink-0"
@@ -288,6 +430,14 @@ function NavigationContent({
       </nav>
 
       <div className={`border-t border-white/10 pt-3 ${collapsed ? 'text-center' : ''}`}>
+        <ThemeToggle collapsed={collapsed} />
+        <AccountProfile
+          activeRole={activeRole}
+          collapsed={collapsed}
+          onNavigate={onNavigate}
+          onSignOut={onSignOut}
+          userEmail={userEmail}
+        />
         {!collapsed && (
           <p className="px-3 py-2 text-[11px] leading-5 text-slate-500">
             Decisions grounded in your data
@@ -304,18 +454,21 @@ export default function Sidebar({
   collapsed,
   onToggleCollapse,
   activeRole = 'owner',
+  userEmail,
+  onSignOut,
 }: SidebarProps) {
   const widthClass = collapsed ? 'w-20 px-2' : 'w-72 px-4'
 
   return (
     <>
       <aside
-        className={`fixed inset-y-0 left-0 z-40 hidden flex-col bg-bm-navy-950 py-5 text-white shadow-xl transition-[width] duration-200 lg:flex ${widthClass}`}
+        className={`bm-shell-sidebar fixed inset-y-0 left-0 z-40 hidden flex-col py-5 text-white shadow-xl transition-[width] duration-200 lg:flex ${widthClass}`}
       >
         <NavigationContent
           activeRole={activeRole}
           collapsed={collapsed}
-          pillLayoutId={mobileOpen ? 'desktopNavPill' : 'activeNavPill'}
+          onSignOut={onSignOut}
+          userEmail={userEmail}
         />
         <button
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
@@ -333,28 +486,17 @@ export default function Sidebar({
         </button>
       </aside>
 
-      <AnimatePresence>
-        {mobileOpen && (
-          <motion.div
-            animate={{ opacity: 1 }}
-            className="fixed inset-0 z-50 lg:hidden"
-            exit={{ opacity: 0 }}
-            initial={{ opacity: 0 }}
-            transition={{ duration: 0.18, ease: BIZMIND_EASE }}
-          >
+      {mobileOpen && (
+          <div className="bm-mobile-overlay fixed inset-0 z-50 lg:hidden">
             <button
               aria-label="Close navigation"
               className="absolute inset-0 cursor-default bg-bm-navy-950/55"
               onClick={onClose}
               type="button"
             />
-            <motion.aside
-              animate={{ x: 0 }}
+            <aside
               aria-label="Mobile navigation"
-              className="relative flex h-full w-[min(20rem,88vw)] flex-col bg-bm-navy-950 px-4 py-5 text-white shadow-2xl"
-              exit={{ x: -320 }}
-              initial={{ x: -320 }}
-              transition={{ duration: 0.22, ease: BIZMIND_EASE }}
+              className="bm-shell-sidebar bm-mobile-sidebar relative flex h-full w-[min(20rem,88vw)] flex-col px-4 py-5 text-white shadow-2xl"
             >
               <div className="mb-3 flex items-center justify-end">
                 <button
@@ -370,12 +512,12 @@ export default function Sidebar({
                 activeRole={activeRole}
                 collapsed={false}
                 onNavigate={onClose}
-                pillLayoutId="mobileNavPill"
+                onSignOut={onSignOut}
+                userEmail={userEmail}
               />
-            </motion.aside>
-          </motion.div>
+            </aside>
+          </div>
         )}
-      </AnimatePresence>
     </>
   )
 }

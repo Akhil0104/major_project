@@ -27,6 +27,7 @@ vi.mock('../../api/branchApi', () => ({
 vi.mock('../../api/intelligenceApi', () => ({
   getIntelligenceRadar: vi.fn(),
   getMlAnomalies: vi.fn().mockResolvedValue([]),
+  getRootCauseAnalysis: vi.fn().mockResolvedValue(null),
   updateMlAnomalyStatus: vi.fn(),
   getRecommendations: vi.fn(),
   createWasteRecord: vi.fn(),

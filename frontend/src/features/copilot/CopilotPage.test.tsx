@@ -1,7 +1,7 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axios, { AxiosHeaders } from 'axios'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { ApplicationRoutes } from '../../App'
 import { getBranches } from '../../api/branchApi'
@@ -39,6 +39,10 @@ vi.mock('../../api/intelligenceApi', () => ({
   getDemandForecast: vi.fn(),
   getMenuProfitability: vi.fn(),
   getIngredientPlan: vi.fn(),
+  getLatestForecast: vi.fn(),
+  runDemandForecast: vi.fn(),
+  getMlAnomalies: vi.fn(),
+  updateMlAnomalyStatus: vi.fn(),
 }))
 
 const ownerAuth: AuthContextValue = {
@@ -54,6 +58,11 @@ const ownerRestaurant: Restaurant = {
   timezone: 'UTC',
   currency: 'USD',
   role: 'owner',
+}
+
+const analystRestaurant: Restaurant = {
+  ...ownerRestaurant,
+  role: 'analyst',
 }
 
 const branches: Branch[] = [
@@ -100,10 +109,20 @@ function makeAxiosError(statusCode: number, detail: string) {
   )
 }
 
-function renderCopilot() {
+function RouteNavHelper() {
+  const navigate = useNavigate()
+  return (
+    <button onClick={() => navigate('/sales')} type="button">
+      GoToSalesForTest
+    </button>
+  )
+}
+
+function renderAuthenticatedRoute(initialPath = '/inventory') {
   return render(
     <AuthContext.Provider value={ownerAuth}>
-      <MemoryRouter initialEntries={['/copilot']}>
+      <MemoryRouter initialEntries={[initialPath]}>
+        <RouteNavHelper />
         <ApplicationRoutes />
       </MemoryRouter>
     </AuthContext.Provider>,
@@ -112,6 +131,7 @@ function renderCopilot() {
 
 beforeEach(() => {
   localStorage.setItem('bizmind.active_restaurant_id', 'rest-1')
+  sessionStorage.clear()
   vi.mocked(getRestaurants).mockResolvedValue([ownerRestaurant])
   vi.mocked(getBranches).mockResolvedValue(branches)
   vi.mocked(askCopilot).mockResolvedValue(sampleAnswer)
@@ -124,94 +144,121 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   localStorage.clear()
+  sessionStorage.clear()
   vi.clearAllMocks()
 })
 
-it('sends branch-scoped questions with follow-up history and displays grounded domains', async () => {
+it('removes AI Copilot from Sidebar and opens floating assistant with context-aware prompts & history across routes', async () => {
   const user = userEvent.setup()
-  renderCopilot()
+  renderAuthenticatedRoute('/inventory')
 
-  expect(
-    await screen.findByRole('heading', { name: 'Restaurant intelligence copilot' }),
-  ).toBeTruthy()
+  const trigger = await screen.findByRole('button', { name: 'Ask BizMind AI' })
+  expect(trigger).toBeTruthy()
+  expect(screen.queryByRole('link', { name: 'AI Copilot' })).toBeNull()
 
-  const main = screen.getByRole('main')
-  await within(main).findByRole('option', { name: 'Downtown' })
-  await user.selectOptions(within(main).getByLabelText('Branch'), 'branch-1')
-  await user.click(
-    screen.getByRole('button', {
-      name: 'What was my recorded sales revenue and branch comparison?',
-    }),
-  )
+  await user.click(trigger)
+  expect(screen.getByRole('dialog', { name: 'BizMind AI Assistant' })).toBeTruthy()
+  expect(screen.getByText('Suggested for Inventory')).toBeTruthy()
 
-  expect(
-    await screen.findByText('Downtown revenue was USD 600.00 across 15 sales lines.'),
-  ).toBeTruthy()
-  expect(screen.getByText('Grounded domains: sales, inventory, expenses')).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Which ingredients are running low?' }))
+  expect(await screen.findByText(sampleAnswer.answer)).toBeTruthy()
 
-  await user.type(
-    screen.getByLabelText('Ask about restaurant operations'),
-    'How is inventory?',
-  )
-  await user.click(screen.getByRole('button', { name: 'Ask' }))
+  // Navigate to Sales Management and confirm conversation history persists
+  await user.click(screen.getByRole('button', { name: 'GoToSalesForTest' }))
+  expect(screen.getByText(sampleAnswer.answer)).toBeTruthy()
+
+  await user.type(screen.getByLabelText('Ask BizMind AI'), 'Compare with monthly revenue')
+  await user.click(screen.getByRole('button', { name: 'Send question' }))
 
   await waitFor(() => {
     expect(askCopilot).toHaveBeenLastCalledWith(
       'rest-1',
       expect.objectContaining({
-        question: 'How is inventory?',
+        question: 'Compare with monthly revenue',
         branch_id: 'branch-1',
+        current_page: 'Sales Management',
         history: [
-          {
-            role: 'user',
-            content: 'What was my recorded sales revenue and branch comparison?',
-          },
-          {
-            role: 'assistant',
-            content: 'Downtown revenue was USD 600.00 across 15 sales lines.',
-          },
+          { role: 'user', content: 'Which ingredients are running low?' },
+          { role: 'assistant', content: sampleAnswer.answer },
         ],
       }),
     )
   })
 })
 
-it('falls back to deterministic insights when LLM provider returns 503', async () => {
+it('falls back to deterministic insights on 503 and offers retry + deterministic summary on 502', async () => {
   const user = userEvent.setup()
   vi.mocked(askCopilot).mockRejectedValueOnce(
     makeAxiosError(503, 'The copilot LLM provider is not configured.'),
   )
-  renderCopilot()
+  renderAuthenticatedRoute('/inventory')
 
-  expect(
-    await screen.findByRole('heading', { name: 'Restaurant intelligence copilot' }),
-  ).toBeTruthy()
-  await user.click(
-    screen.getByRole('button', {
-      name: 'Which ingredients are low on stock or need reordering?',
-    }),
-  )
+  await user.click(await screen.findByRole('button', { name: 'Ask BizMind AI' }))
+  await user.click(screen.getByRole('button', { name: 'Which ingredients are running low?' }))
 
   expect(
     await screen.findByText('Deterministic inventory & sales summary: 1 low-stock alert.'),
   ).toBeTruthy()
-  expect(screen.getByText('Deterministic grounded summary')).toBeTruthy()
-})
+  expect(screen.getByText('Deterministic DB fallback')).toBeTruthy()
 
-it('renders API error when copilot request fails with 502', async () => {
-  const user = userEvent.setup()
+  // Next request returns 502 -> automatically falls back to deterministic summary while surfacing notice & Retry
   vi.mocked(askCopilot).mockRejectedValueOnce(
     makeAxiosError(502, 'The copilot could not reach its configured LLM provider.'),
   )
-  renderCopilot()
+  await user.type(screen.getByLabelText('Ask BizMind AI'), 'Check waste')
+  await user.click(screen.getByRole('button', { name: 'Send question' }))
 
   expect(
-    await screen.findByRole('heading', { name: 'Restaurant intelligence copilot' }),
+    await screen.findByText(/The copilot could not reach its configured LLM provider\./),
   ).toBeTruthy()
-  await user.type(screen.getByLabelText('Ask about restaurant operations'), 'Status?')
-  await user.click(screen.getByRole('button', { name: 'Ask' }))
-
   expect(
-    await screen.findByText('The copilot could not reach its configured LLM provider.'),
+    await screen.findAllByText('Deterministic inventory & sales summary: 1 low-stock alert.'),
+  ).toHaveLength(2)
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy()
+})
+
+it('respects analyst role in floating assistant suggestions and supports minimize/clear/close', async () => {
+  const user = userEvent.setup()
+  vi.mocked(getRestaurants).mockResolvedValue([analystRestaurant])
+  renderAuthenticatedRoute('/analytics')
+
+  await user.click(await screen.findByRole('button', { name: 'Ask BizMind AI' }))
+  expect(screen.getAllByText('ANALYST').length).toBeGreaterThan(0)
+  expect(screen.getByText('Suggested for Analytics')).toBeTruthy()
+  expect(
+    screen.getByRole('button', { name: 'Which menu items have high volume but low margin?' }),
   ).toBeTruthy()
+
+  await user.click(screen.getByRole('button', { name: 'Minimize assistant' }))
+  expect(screen.queryByLabelText('Ask BizMind AI')).toBeNull()
+
+  await user.click(screen.getByRole('button', { name: 'Close assistant' }))
+  expect(screen.getByRole('button', { name: 'Ask BizMind AI' })).toBeTruthy()
+})
+
+it('renders clickable route redirect pills and in-app markdown links scoped by role', async () => {
+  const user = userEvent.setup()
+  vi.mocked(getRestaurants).mockResolvedValue([analystRestaurant])
+  vi.mocked(askCopilot).mockResolvedValueOnce({
+    ...sampleAnswer,
+    answer: 'Review stock in [Open Inventory Link](/inventory).',
+    actions: [
+      { label: 'Open Analytics', path: '/analytics' },
+      { label: 'Owner Settings', path: '/settings' },
+    ],
+    faq_sources: ['Inventory Balances'],
+  })
+  renderAuthenticatedRoute('/inventory')
+
+  await user.click(await screen.findByRole('button', { name: 'Ask BizMind AI' }))
+  await user.click(screen.getByRole('button', { name: 'Summarize inventory-related risks.' }))
+
+  expect(await screen.findByRole('button', { name: 'Open Analytics' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Owner Settings' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Open Inventory Link' })).toBeTruthy()
+
+  await user.click(screen.getByRole('button', { name: 'Open Analytics' }))
+  await waitFor(() => {
+    expect(screen.getByRole('heading', { name: 'Analytics' })).toBeTruthy()
+  })
 })

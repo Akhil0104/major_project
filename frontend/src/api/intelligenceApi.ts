@@ -7,6 +7,7 @@ import type {
   CopilotResponse,
   IntelligenceRadar,
   RecommendationsData,
+  WasteCategory,
   WastePredictions,
   WasteRecordItem,
   WasteSummary,
@@ -53,6 +54,7 @@ export async function createWasteRecord(
     quantity: string
     unit: string
     reason: string
+    waste_category?: WasteCategory
     branch_id?: string | null
     ingredient_id?: string | null
   },
@@ -171,6 +173,7 @@ export async function askCopilot(
     start_date: string
     end_date: string
     branch_id?: string | null
+    current_page?: string | null
     history: Array<{ role: 'user' | 'assistant'; content: string }>
   },
 ) {
@@ -222,6 +225,7 @@ export async function askCopilotInsights(
     start_date: string
     end_date: string
     branch_id?: string | null
+    current_page?: string | null
     history: Array<{ role: 'user' | 'assistant'; content: string }>
   },
 ) {
@@ -240,6 +244,45 @@ export async function getIntelligenceRadar(
 ) {
   const response = await apiClient.get<IntelligenceRadar>(
     `/restaurants/${restaurantId}/intelligence/radar`,
+    {
+      params: {
+        start_date: startDate,
+        end_date: endDate,
+        ...(branchId ? { branch_id: branchId } : {}),
+      },
+    },
+  )
+  return response.data
+}
+
+export type RootCauseFinding = {
+  id: string
+  detected_problem: string
+  affected_metric: string
+  supporting_data: string
+  possible_root_causes: string[]
+  confidence_level: 'high' | 'medium' | 'low'
+  recommended_actions: string[]
+}
+
+export type RootCauseAnalysisData = {
+  restaurant_id: string
+  branch_id: string | null
+  start_date: string
+  end_date: string
+  currency: string
+  agents: Array<{ agent: string; summary: string }>
+  findings: RootCauseFinding[]
+}
+
+export async function getRootCauseAnalysis(
+  restaurantId: string,
+  startDate: string,
+  endDate: string,
+  branchId?: string,
+): Promise<RootCauseAnalysisData> {
+  const response = await apiClient.get<RootCauseAnalysisData>(
+    `/restaurants/${restaurantId}/intelligence/root-cause`,
     {
       params: {
         start_date: startDate,

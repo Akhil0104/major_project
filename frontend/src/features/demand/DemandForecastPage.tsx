@@ -14,12 +14,13 @@ import { useWorkspace } from '../workspace/useWorkspace'
 function DemandForecastPage() {
   const { restaurant, branches, selectedBranchId } = useWorkspace()
 
+  const branchScopeKey = `${restaurant.id}:${selectedBranchId}`
   const [branchSelection, setBranchSelection] = useState<{ syncKey: string; value: string }>({
-    syncKey: selectedBranchId,
+    syncKey: branchScopeKey,
     value: selectedBranchId || 'all',
   })
   const branchFilter =
-    branchSelection.syncKey === selectedBranchId
+    branchSelection.syncKey === branchScopeKey
       ? branchSelection.value
       : selectedBranchId || 'all'
   const activeBranchParam = branchFilter !== 'all' ? branchFilter : undefined
@@ -95,7 +96,7 @@ function DemandForecastPage() {
       <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-4">
         <FilterDropdown
           label="Branch"
-          onChange={(value) => setBranchSelection({ syncKey: selectedBranchId, value })}
+          onChange={(value) => setBranchSelection({ syncKey: branchScopeKey, value })}
           options={[
             { value: 'all', label: 'All branches' },
             ...branches.map((branch) => ({
@@ -132,7 +133,7 @@ function DemandForecastPage() {
       )}
 
       {forecast && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section className="bm-bento-card rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <p className="text-sm font-semibold text-slate-900">
@@ -145,7 +146,7 @@ function DemandForecastPage() {
             <StatusBadge tone="info">{forecast.model_version}</StatusBadge>
           </div>
 
-          <dl className="mt-5 grid gap-4 border-y border-slate-100 py-4 text-sm sm:grid-cols-5">
+          <dl className="bm-bento-grid mt-5 grid gap-4 border-y border-slate-100 py-4 text-sm sm:grid-cols-5">
             <div>
               <dt className="text-slate-500">History window</dt>
               <dd className="mt-1 font-medium text-slate-800">
@@ -175,6 +176,36 @@ function DemandForecastPage() {
               </dd>
             </div>
           </dl>
+
+          {forecast.points.length > 0 && (() => {
+            const totals = new Map<string, number>()
+            for (const p of forecast.points) {
+              totals.set(p.item_name, (totals.get(p.item_name) ?? 0) + Number(p.expected_quantity))
+            }
+            const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1])
+            const topItem = ranked[0]
+            const lowItem = ranked[ranked.length - 1]
+            return (
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                {topItem && (
+                  <div className="rounded-xl bg-emerald-50/70 px-4 py-3 text-xs">
+                    <span className="font-semibold text-emerald-900">Highest forecasted demand</span>
+                    <p className="mt-0.5 text-sm font-semibold text-slate-900">
+                      {topItem[0]} · {topItem[1].toFixed(1)} projected units
+                    </p>
+                  </div>
+                )}
+                {lowItem && ranked.length > 1 && (
+                  <div className="rounded-xl bg-slate-50 px-4 py-3 text-xs">
+                    <span className="font-semibold text-slate-700">Lowest forecasted demand</span>
+                    <p className="mt-0.5 text-sm font-semibold text-slate-900">
+                      {lowItem[0]} · {lowItem[1].toFixed(1)} projected units
+                    </p>
+                  </div>
+                )}
+              </div>
+            )
+          })()}
 
           {forecast.points.length > 0 && (
             <div className="mt-5 overflow-x-auto">
@@ -206,7 +237,7 @@ function DemandForecastPage() {
       )}
 
       {plan && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section className="bm-bento-card rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-base font-semibold text-slate-900">

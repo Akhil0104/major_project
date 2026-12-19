@@ -5,6 +5,11 @@ export type User = {
   phone?: string | null
   email_verified?: boolean
   two_factor_enabled?: boolean
+  smtp_configured?: boolean
+}
+
+export type TwoFactorEnableResponse = User & {
+  recovery_codes?: string[]
 }
 
 export type TokenResponse = {
@@ -18,6 +23,7 @@ export type TwoFactorChallengeResponse = {
   requires_two_factor: true
   challenge_token: string
   expires_in: number
+  delivery_channel?: 'email' | 'recovery_code_only'
   user: User
 }
 
@@ -453,6 +459,14 @@ export type ForecastResponse = {
   created_at: string
 }
 
+export type WasteCategory =
+  | 'expired'
+  | 'over_preparation'
+  | 'spoilage'
+  | 'preparation_mistakes'
+  | 'damaged'
+  | 'unsold'
+
 export type WasteSummary = {
   restaurant_id: string
   branch_id?: string | null
@@ -464,6 +478,12 @@ export type WasteSummary = {
     item_name: string
     unit: string
     wasted_quantity: string
+    record_count: number
+  }>
+  by_category?: Array<{
+    waste_category: string
+    wasted_quantity: string
+    waste_cost: string
     record_count: number
   }>
 }
@@ -480,6 +500,7 @@ export type WasteRecordItem = {
   quantity: string
   unit: string
   reason: string
+  waste_category?: WasteCategory
   estimated_cost: string | null
   created_at: string | null
 }
@@ -598,9 +619,17 @@ export type IngredientPlan = {
   menu_items_without_recipe: string[]
 }
 
+export type CopilotActionLink = {
+  label: string
+  path: string
+  description?: string
+}
+
 export type CopilotResponse = {
   answer: string
   restaurant_id: string
+  actions?: CopilotActionLink[]
+  faq_sources?: string[]
   source: {
     record_type: string
     start_date: string
@@ -720,12 +749,16 @@ export type SupplierIngredientRecord = {
 
 export type PurchaseOrderStatus =
   | 'draft'
+  | 'pending_approval'
   | 'approved'
   | 'rejected'
   | 'submitted'
+  | 'ordered'
   | 'partially_received'
   | 'received'
   | 'cancelled'
+
+export type PurchaseOrderPaymentStatus = 'unpaid' | 'partial' | 'paid'
 
 export type PurchaseOrderItemRecord = {
   id: string
@@ -748,6 +781,8 @@ export type PurchaseOrderRecord = {
   supplier_id: string
   status: PurchaseOrderStatus
   currency: string
+  tax_amount?: string
+  payment_status?: PurchaseOrderPaymentStatus
   ordered_at: string
   expected_at: string | null
   received_at: string | null
@@ -760,6 +795,7 @@ export type PurchaseOrderRecord = {
   branch_name: string | null
   supplier_name: string | null
   total_ordered_cost: string
+  total_amount?: string
 }
 
 export type ProcurementAnalyticsResponse = {

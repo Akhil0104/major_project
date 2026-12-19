@@ -1,23 +1,66 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { getBranches } from '../../api/branchApi'
 import { getApiErrorMessage } from '../../api/client'
 import { getInventoryAlerts } from '../../api/inventoryAlertsApi'
 import { createRestaurant, getRestaurants } from '../../api/restaurantApi'
 import type { Branch, Restaurant } from '../../api/types'
+import { PageSkeleton } from '../../components/Skeletons'
 import { FormInput, PrimaryButton } from '../../components/ui'
 import type { DateRangePreset } from '../../components/ui/filters'
 import { useAuth } from '../auth/useAuth'
+import FloatingCopilot from '../copilot/FloatingCopilot'
 import MainContent from './components/MainContent'
 import Sidebar from './components/Sidebar'
 import TopNavigation from './components/TopNavigation'
 import { isRouteAllowedForRole, ROLE_META } from './roleAccess'
+import { isKnownRoute } from './routeRegistry'
 import {
   COMMON_TIMEZONES,
   validateRestaurantFields,
   type RestaurantFieldErrors,
 } from './restaurantValidation'
 import type { WorkspaceContext } from './useWorkspace'
+
+function readStoredWorkspaceSelection(userId?: string | null): {
+  restaurantId: string
+  branchId: string
+} {
+  if (!userId || typeof window === 'undefined') {
+    return { restaurantId: '', branchId: '' }
+  }
+  try {
+    const raw = window.localStorage.getItem(`bizmind.workspace.${userId}`)
+    if (!raw) return { restaurantId: '', branchId: '' }
+    const parsed = JSON.parse(raw) as { restaurantId?: unknown; branchId?: unknown }
+    return {
+      restaurantId: typeof parsed.restaurantId === 'string' ? parsed.restaurantId : '',
+      branchId: typeof parsed.branchId === 'string' ? parsed.branchId : '',
+    }
+  } catch {
+    return { restaurantId: '', branchId: '' }
+  }
+}
+
+function writeStoredWorkspaceSelection(
+  userId: string | undefined | null,
+  restaurantId: string,
+  branchId: string,
+) {
+  if (!userId || typeof window === 'undefined') return
+  try {
+    if (!restaurantId) {
+      window.localStorage.removeItem(`bizmind.workspace.${userId}`)
+      return
+    }
+    window.localStorage.setItem(
+      `bizmind.workspace.${userId}`,
+      JSON.stringify({ restaurantId, branchId }),
+    )
+  } catch {
+    // Ignore storage quota errors cleanly.
+  }
+}
 
 function resolveSelectedBranchId(items: Branch[], currentBranchId: string): string {
   const activeBranches = items.filter((branch) => branch.is_active)
@@ -34,12 +77,13 @@ function resolveSelectedBranchId(items: Branch[], currentBranchId: string): stri
 function Workspace() {
   const { user, signOut } = useAuth()
   const { pathname } = useLocation()
+  const storedSelection = readStoredWorkspaceSelection(user?.id)
   const [restaurants, setRestaurants] = useState<Restaurant[]>([])
-  const [selectedId, setSelectedId] = useState('')
+  const [selectedId, setSelectedId] = useState(() => storedSelection.restaurantId)
   const [branches, setBranches] = useState<Branch[]>([])
   const [branchesLoading, setBranchesLoading] = useState(false)
   const [branchesError, setBranchesError] = useState<string | null>(null)
-  const [selectedBranchId, setSelectedBranchId] = useState('')
+  const [selectedBranchId, setSelectedBranchId] = useState(() => storedSelection.branchId)
   const [dateRangePreset, setDateRangePreset] = useState<DateRangePreset>('30d')
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
@@ -50,7 +94,8 @@ function Workspace() {
 
   useEffect(() => {
     latestRestaurantIdRef.current = selectedId
-  }, [selectedId])
+    writeStoredWorkspaceSelection(user?.id, selectedId, selectedBranchId)
+  }, [selectedId, selectedBranchId, user?.id])
 
   const handleSelectRestaurant = useCallback(
     (nextRestaurantId: string) => {
@@ -114,11 +159,16 @@ function Workspace() {
     try {
       const data = await getRestaurants()
       setRestaurants(data)
+      const fallbackId =
+        data.find((restaurant) => isRouteAllowedForRole(pathname, restaurant.role))?.id ??
+        data[0]?.id ??
+        ''
       setSelectedId((current) => {
         const nextId = data.some((restaurant) => restaurant.id === current)
           ? current
-          : (data[0]?.id ?? '')
+          : fallbackId
         if (nextId !== current) {
+          latestRestaurantIdRef.current = nextId
           setSelectedBranchId('')
           setBranches([])
           setBranchesError(null)
@@ -140,7 +190,11 @@ function Workspace() {
       .then((data) => {
         if (active) {
           setRestaurants(data)
-          const initialId = data[0]?.id ?? ''
+          const saved = readStoredWorkspaceSelection(user?.id)
+          const savedMatch = data.some((restaurant) => restaurant.id === saved.restaurantId)
+            ? saved.restaurantId
+            : ''
+          const initialId = savedMatch || (data[0]?.id ?? '')
           setSelectedId((current) =>
             data.some((restaurant) => restaurant.id === current) ? current : initialId,
           )
@@ -161,7 +215,7 @@ function Workspace() {
     return () => {
       active = false
     }
-  }, [])
+  }, [user?.id])
 
   useEffect(() => {
     if (!selectedId) return
@@ -227,7 +281,9 @@ function Workspace() {
         collapsed={sidebarCollapsed}
         mobileOpen={mobileNavigationOpen}
         onClose={() => setMobileNavigationOpen(false)}
+        onSignOut={signOut}
         onToggleCollapse={() => setSidebarCollapsed((current) => !current)}
+        userEmail={user?.email}
       />
       <div className="min-h-screen min-w-0">
         <TopNavigation
@@ -264,7 +320,8 @@ function Workspace() {
               </button>
             </div>
           ) : selectedRestaurant ? (
-            !isRouteAllowedForRole(pathname, selectedRestaurant.role) ? (
+            !isRouteAllowedForRole(pathname, selectedRestaurant.role) &&
+            isKnownRoute(pathname) ? (
               <section
                 className="mx-auto max-w-xl rounded-2xl border border-amber-200 bg-white p-7 shadow-sm"
                 role="alert"
@@ -290,29 +347,36 @@ function Workspace() {
                 </Link>
               </section>
             ) : (
-              <Outlet
-                context={{
-                  restaurant: selectedRestaurant,
-                  restaurants,
-                  selectedRestaurantId: selectedId,
-                  selectRestaurant: handleSelectRestaurant,
-                  refreshRestaurants,
-                  branches,
-                  branchesLoading,
-                  branchesError,
-                  selectedBranch,
-                  selectedBranchId: selectedBranch?.id ?? '',
-                  selectBranch: handleSelectBranch,
-                  refreshBranches,
-                  dateRangePreset,
-                } satisfies WorkspaceContext}
-              />
+              <Suspense fallback={<PageSkeleton label="Loading page..." />}>
+                <Outlet
+                  context={{
+                    restaurant: selectedRestaurant,
+                    restaurants,
+                    selectedRestaurantId: selectedId,
+                    selectRestaurant: handleSelectRestaurant,
+                    refreshRestaurants,
+                    branches,
+                    branchesLoading,
+                    branchesError,
+                    selectedBranch,
+                    selectedBranchId: selectedBranch?.id ?? '',
+                    selectBranch: handleSelectBranch,
+                    refreshBranches,
+                    dateRangePreset,
+                  } satisfies WorkspaceContext}
+                />
+              </Suspense>
             )
           ) : (
             <RestaurantSetup onCreated={refreshRestaurants} />
           )}
         </MainContent>
       </div>
+      <FloatingCopilot
+        dateRangePreset={dateRangePreset}
+        restaurant={selectedRestaurant ?? null}
+        selectedBranch={selectedBranch}
+      />
     </div>
   )
 }

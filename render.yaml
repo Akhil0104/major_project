@@ -45,6 +45,8 @@ services:
         sync: false
       - key: BIZMIND_SMTP_USE_TLS
         value: "true"
+      - key: BIZMIND_AUTO_ENABLE_TWO_FACTOR_ON_REGISTER
+        value: "true"
 
   - type: web
     name: bizmind-web

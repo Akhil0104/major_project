@@ -3,8 +3,10 @@ import userEvent from '@testing-library/user-event'
 import { AxiosError, AxiosHeaders } from 'axios'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { getBiDashboard } from '../../api/biAnalyticsApi'
 import { askCopilot, getIngredientPlan, getIngredients, getMenuProfitability, getWasteSummary } from '../../api/intelligenceApi'
 import { getOrders, getOrderSummary } from '../../api/ordersApi'
+import { getPurchaseOrders } from '../../api/procurementApi'
 import { getSalesSummary } from '../../api/salesApi'
 import type {
   CopilotResponse,
@@ -25,6 +27,14 @@ vi.mock('../../api/salesApi', () => ({
 vi.mock('../../api/ordersApi', () => ({
   getOrders: vi.fn(),
   getOrderSummary: vi.fn(),
+}))
+
+vi.mock('../../api/biAnalyticsApi', () => ({
+  getBiDashboard: vi.fn(),
+}))
+
+vi.mock('../../api/procurementApi', () => ({
+  getPurchaseOrders: vi.fn(),
 }))
 
 vi.mock('../../api/intelligenceApi', () => ({
@@ -202,6 +212,8 @@ beforeEach(() => {
   vi.mocked(getIngredients).mockResolvedValue(ingredients)
   vi.mocked(getIngredientPlan).mockResolvedValue(ingredientPlan)
   vi.mocked(askCopilot).mockResolvedValue(copilotResponse)
+  vi.mocked(getBiDashboard).mockRejectedValue(new Error('not configured in test default'))
+  vi.mocked(getPurchaseOrders).mockResolvedValue([])
 })
 
 afterEach(cleanup)
@@ -340,4 +352,90 @@ it('refreshes the dashboard using the backend APIs', async () => {
   await waitFor(() => {
     expect(getSalesSummary).toHaveBeenCalledTimes(4)
   })
+})
+
+it('renders live gross profit, food cost %, waste %, and recent purchase orders when available', async () => {
+  vi.mocked(getBiDashboard).mockResolvedValueOnce({
+    restaurant_id: 'restaurant-1',
+    start_date: '2026-12-09',
+    end_date: '2026-12-15',
+    granularity: 'daily',
+    kpis: {
+      currency: 'INR',
+      total_revenue: '5000.00',
+      total_orders: 20,
+      average_order_value: '250.00',
+      units_sold: '45',
+      cogs: '1300.00',
+      gross_profit: '3700.00',
+      gross_profit_margin: '74.00',
+      food_cost_percentage: '26.00',
+      food_cost_status: 'healthy',
+      inventory_value: '12000.00',
+      total_waste_cost: '150.00',
+      waste_percentage: '3.00',
+      forecasted_revenue: '5500.00',
+    },
+    revenue_trend: [],
+    order_volume: [],
+    sales_by_category: [],
+    top_selling_items: [],
+    payment_distribution: [],
+    branch_performance: [],
+    sales_forecast: [],
+    inventory_status: [],
+    ingredient_consumption: [],
+    waste_trends: [],
+    menu_engineering: [],
+    peak_hours: [],
+    anomalies: [],
+    expense_categories: [],
+    expense_trends: [],
+    filter_options: { branches: [], categories: [], products: [] },
+  })
+  vi.mocked(getPurchaseOrders).mockResolvedValueOnce([
+    {
+      id: 'po-1',
+      restaurant_id: 'restaurant-1',
+      branch_id: 'branch-1',
+      supplier_id: 'sup-1',
+      status: 'received',
+      currency: 'INR',
+      tax_amount: '50.00',
+      payment_status: 'paid',
+      ordered_at: '2026-12-15T10:00:00Z',
+      expected_at: null,
+      received_at: '2026-12-16T10:00:00Z',
+      notes: null,
+      created_at: '2026-12-15T10:00:00Z',
+      updated_at: '2026-12-16T10:00:00Z',
+      items: [
+        {
+          id: 'poi-1',
+          restaurant_id: 'restaurant-1',
+          purchase_order_id: 'po-1',
+          ingredient_id: 'ing-1',
+          quantity_ordered: '20.0000',
+          unit_cost: '50.0000',
+          created_at: '2026-12-15T10:00:00Z',
+          ingredient_name: 'Basmati Rice',
+          unit: 'kg',
+          quantity_received: '20.0000',
+          remaining_quantity: '0.0000',
+        },
+      ],
+      branch_name: 'Banjara Hills',
+      supplier_name: 'Deccan Agro Foods',
+      total_ordered_cost: '1000.00',
+      total_amount: '1050.00',
+    },
+  ])
+
+  renderDashboard()
+
+  expect(await screen.findByText('INR 3,700.00')).toBeTruthy()
+  expect(screen.getByText('26.00%')).toBeTruthy()
+  expect(screen.getByText('3.00%')).toBeTruthy()
+  expect(screen.getByText('Deccan Agro Foods')).toBeTruthy()
+  expect(screen.getByText('INR 1,050.00')).toBeTruthy()
 })

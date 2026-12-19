@@ -69,12 +69,13 @@ function InventoryPage() {
     [branches],
   )
 
+  const branchScopeKey = `${restaurant.id}:${selectedBranchId}`
   const [branchSelection, setBranchSelection] = useState<{ syncKey: string; value: string }>({
-    syncKey: selectedBranchId,
+    syncKey: branchScopeKey,
     value: selectedBranchId || 'all',
   })
   const branchFilter =
-    branchSelection.syncKey === selectedBranchId
+    branchSelection.syncKey === branchScopeKey
       ? branchSelection.value
       : selectedBranchId || 'all'
   const activeBranchParam = branchFilter !== 'all' ? branchFilter : undefined
@@ -518,7 +519,7 @@ function InventoryPage() {
           </StaggerContainer>
 
           <section className="rounded-2xl border border-bm-border bg-white p-5 shadow-bm-card">
-            <div className="flex flex-wrap items-end gap-3">
+            <div className="bm-operation-toolbar flex flex-wrap items-end gap-3 p-4">
               <div className="min-w-[200px] flex-1">
                 <SearchBar
                   onChange={setSearchQuery}
@@ -528,7 +529,7 @@ function InventoryPage() {
               </div>
               <FilterDropdown
                 label="Branch"
-                onChange={(value) => setBranchSelection({ syncKey: selectedBranchId, value })}
+                onChange={(value) => setBranchSelection({ syncKey: branchScopeKey, value })}
                 options={[
                   { value: 'all', label: 'All active branches' },
                   ...branches.map((branch) => ({
@@ -557,7 +558,7 @@ function InventoryPage() {
                         onClick={() => {
                           setSearchQuery('')
                           setLowStockOnly(false)
-                          setBranchSelection({ syncKey: selectedBranchId, value: 'all' })
+                          setBranchSelection({ syncKey: branchScopeKey, value: 'all' })
                         }}
                       >
                         Clear filters
@@ -570,12 +571,14 @@ function InventoryPage() {
                 ) : (
                   <EmptyState
                     action={
-                      <Link
-                        className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-bm-blue-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-bm-blue-800"
-                        to="/ingredients"
-                      >
-                        Manage ingredients
-                      </Link>
+                      canManage ? (
+                        <Link
+                          className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-bm-blue-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-bm-blue-800"
+                          to="/ingredients"
+                        >
+                          Manage ingredients
+                        </Link>
+                      ) : undefined
                     }
                     description="Ingredient stock data is not available yet. Add ingredients or record initial stock counts to begin tracking branch inventory."
                     icon={Boxes}

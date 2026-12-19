@@ -50,7 +50,7 @@ class CustomerResponse(ResponseSchema):
     id: UUID
     restaurant_id: UUID
     name: str
-    email: EmailStr | None
+    email: str | None
     phone: str | None
     created_at: datetime
     updated_at: datetime

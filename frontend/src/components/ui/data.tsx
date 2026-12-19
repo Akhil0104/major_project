@@ -74,7 +74,7 @@ export function DataTable<T>({
   }
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-bm-border bg-white shadow-sm">
+    <div className="bm-operation-table bm-table overflow-x-auto rounded-xl border border-bm-border bg-white shadow-sm">
       <table className="min-w-full divide-y divide-bm-border text-left text-sm">
         <thead className="sticky top-0 z-10 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-bm-muted">
           <tr>
@@ -87,7 +87,7 @@ export function DataTable<T>({
         </thead>
         <tbody className="divide-y divide-bm-border tabular-nums">
           {rows.map((row) => (
-            <tr className="transition-colors hover:bg-slate-50/70" key={getRowKey(row)}>
+            <tr className="bm-table-row transition-colors hover:bg-slate-50/70" key={getRowKey(row)}>
               {columns.map((column) => (
                 <td className={`whitespace-nowrap px-4 py-3.5 text-bm-text ${column.className ?? ''}`} key={column.key}>
                   {column.render(row)}

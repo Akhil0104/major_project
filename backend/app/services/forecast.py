@@ -112,6 +112,7 @@ def build_demand_forecast(
 
     conditions = [
         SaleLine.restaurant_id == restaurant_id,
+        SaleLine.voided_at.is_(None),
         SaleLine.business_date >= history_start,
         SaleLine.business_date <= today,
     ]
@@ -220,6 +221,7 @@ def get_latest_forecast(
     if run.status == "ready":
         conditions = [
             SaleLine.restaurant_id == restaurant_id,
+            SaleLine.voided_at.is_(None),
             SaleLine.business_date >= run.history_start,
             SaleLine.business_date <= run.history_end,
         ]

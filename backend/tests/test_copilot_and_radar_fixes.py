@@ -186,3 +186,127 @@ def test_anomaly_acknowledge_resolve_and_isolation(client: TestClient) -> None:
     )
     assert res.status_code == 200
     assert res.json()["status"] == "resolved"
+
+
+def _register_only(client: TestClient, email: str) -> str:
+    reg = client.post(
+        "/api/v1/auth/register",
+        json={"email": email, "password": "StrongPassword123!"},
+    )
+    assert reg.status_code == 201
+    return reg.json()["access_token"]
+
+
+def test_copilot_rbac_branch_scoping_and_global_knowledge(client: TestClient) -> None:
+    token_owner = _register_only(client, "copilot-rbac-owner@example.com")
+    token_mgr = _register_only(client, "copilot-rbac-mgr@example.com")
+    token_analyst = _register_only(client, "copilot-rbac-analyst@example.com")
+
+    rest_resp = client.post(
+        "/api/v1/restaurants",
+        headers={"Authorization": f"Bearer {token_owner}"},
+        json={"name": "Global AI Kitchen", "timezone": "UTC", "currency": "USD"},
+    )
+    assert rest_resp.status_code == 201
+    rest_id = rest_resp.json()["id"]
+
+    b1 = client.post(
+        f"/api/v1/restaurants/{rest_id}/branches",
+        headers={"Authorization": f"Bearer {token_owner}"},
+        json={"name": "Branch A", "timezone": "UTC"},
+    ).json()["id"]
+    b2 = client.post(
+        f"/api/v1/restaurants/{rest_id}/branches",
+        headers={"Authorization": f"Bearer {token_owner}"},
+        json={"name": "Branch B", "timezone": "UTC"},
+    ).json()["id"]
+
+    assert (
+        client.post(
+            f"/api/v1/restaurants/{rest_id}/memberships",
+            headers={"Authorization": f"Bearer {token_owner}"},
+            json={"email": "copilot-rbac-mgr@example.com", "role": "manager", "branch_id": b1},
+        ).status_code
+        == 201
+    )
+    assert (
+        client.post(
+            f"/api/v1/restaurants/{rest_id}/memberships",
+            headers={"Authorization": f"Bearer {token_owner}"},
+            json={"email": "copilot-rbac-analyst@example.com", "role": "analyst"},
+        ).status_code
+        == 201
+    )
+
+    # Branch-scoped Manager cannot query another branch via Copilot
+    forbidden = client.post(
+        f"/api/v1/restaurants/{rest_id}/copilot/insights",
+        headers={"Authorization": f"Bearer {token_mgr}"},
+        json={
+            "question": "How is sales?",
+            "start_date": "2026-12-01",
+            "end_date": "2026-12-15",
+            "branch_id": b2,
+            "current_page": "Sales Management",
+            "history": [],
+        },
+    )
+    assert forbidden.status_code == 403
+
+    # Manager asking without branch_id is automatically scoped to assigned branch b1
+    scoped = client.post(
+        f"/api/v1/restaurants/{rest_id}/copilot/insights",
+        headers={"Authorization": f"Bearer {token_mgr}"},
+        json={
+            "question": "What features are available in BizMind and how do I import sales?",
+            "start_date": "2026-12-01",
+            "end_date": "2026-12-15",
+            "current_page": "Sales Management",
+            "history": [],
+        },
+    )
+    assert scoped.status_code == 200
+    assert scoped.json()["source"]["branch_id"] == b1
+    assert "Role: MANAGER" in scoped.json()["answer"]
+    assert "Import Sales Data" in scoped.json()["answer"]
+
+    # Analyst asking general project question sees read-only analytical capabilities only
+    analyst_res = client.post(
+        f"/api/v1/restaurants/{rest_id}/copilot/insights",
+        headers={"Authorization": f"Bearer {token_analyst}"},
+        json={
+            "question": "What features are available in BizMind?",
+            "start_date": "2026-12-01",
+            "end_date": "2026-12-15",
+            "current_page": "Analytics",
+            "history": [],
+        },
+    )
+    assert analyst_res.status_code == 200
+    assert "Role: ANALYST" in analyst_res.json()["answer"]
+    assert "Users & Roles" not in analyst_res.json()["answer"]
+
+
+def test_build_chat_completions_url_normalizes_gemini_and_openai_urls() -> None:
+    from app.agents.copilot import _build_chat_completions_url
+
+    assert (
+        _build_chat_completions_url("https://generativelanguage.googleapis.com")
+        == "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+    )
+    assert (
+        _build_chat_completions_url("https://generativelanguage.googleapis.com/v1beta")
+        == "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+    )
+    assert (
+        _build_chat_completions_url("https://generativelanguage.googleapis.com/v1beta/openai/")
+        == "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+    )
+    assert (
+        _build_chat_completions_url("https://api.groq.com/openai/v1")
+        == "https://api.groq.com/openai/v1/chat/completions"
+    )
+    assert (
+        _build_chat_completions_url("https://llm.example.com/v1/chat/completions")
+        == "https://llm.example.com/v1/chat/completions"
+    )

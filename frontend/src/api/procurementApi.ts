@@ -3,6 +3,7 @@ import type {
   InventoryTransactionRecord,
   OrderAuditEvent,
   ProcurementAnalyticsResponse,
+  PurchaseOrderPaymentStatus,
   PurchaseOrderRecord,
   PurchaseOrderStatus,
   ReorderSuggestionsResponse,
@@ -130,6 +131,8 @@ export async function createPurchaseOrder(
     branch_id: string
     supplier_id: string
     expected_at?: string | null
+    tax_amount?: string
+    payment_status?: PurchaseOrderPaymentStatus
     notes?: string | null
     items: Array<{ ingredient_id: string; quantity_ordered: string; unit_cost: string }>
   },
@@ -146,6 +149,8 @@ export async function updatePurchaseOrder(
   purchaseOrderId: string,
   input: {
     expected_at?: string | null
+    tax_amount?: string
+    payment_status?: PurchaseOrderPaymentStatus
     notes?: string | null
     items?: Array<{ ingredient_id: string; quantity_ordered: string; unit_cost: string }>
   },
@@ -153,6 +158,16 @@ export async function updatePurchaseOrder(
   const response = await apiClient.patch<PurchaseOrderRecord>(
     `/restaurants/${restaurantId}/purchase-orders/${purchaseOrderId}`,
     input,
+  )
+  return response.data
+}
+
+export async function requestApprovalPurchaseOrder(
+  restaurantId: string,
+  purchaseOrderId: string,
+) {
+  const response = await apiClient.post<PurchaseOrderRecord>(
+    `/restaurants/${restaurantId}/purchase-orders/${purchaseOrderId}/request-approval`,
   )
   return response.data
 }

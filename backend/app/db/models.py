@@ -94,6 +94,16 @@ class User(Base):
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
+    refresh_tokens: Mapped[list[AuthRefreshToken]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+    two_factor_recovery_codes: Mapped[list[TwoFactorRecoveryCode]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
 
 
 class AuthOtpChallenge(Base):
@@ -140,6 +150,52 @@ class AuthOtpChallenge(Base):
         server_default=text("CURRENT_TIMESTAMP"),
     )
     user: Mapped[User | None] = relationship(back_populates="otp_challenges")
+
+
+class AuthRefreshToken(Base):
+    __tablename__ = "auth_refresh_tokens"
+    __table_args__ = (
+        UniqueConstraint("token_hash", name="uq_auth_refresh_tokens_token_hash"),
+        Index("ix_auth_refresh_tokens_user_expires", "user_id", "expires_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    token_hash: Mapped[str] = mapped_column(String(128), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    replaced_by_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    user_agent: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        nullable=False,
+        server_default=text("CURRENT_TIMESTAMP"),
+    )
+    user: Mapped[User] = relationship(back_populates="refresh_tokens")
+
+
+class TwoFactorRecoveryCode(Base):
+    __tablename__ = "two_factor_recovery_codes"
+    __table_args__ = (
+        Index("ix_two_factor_recovery_codes_user_used", "user_id", "used_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    code_hash: Mapped[str] = mapped_column(String(128), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        nullable=False,
+        server_default=text("CURRENT_TIMESTAMP"),
+    )
+    user: Mapped[User] = relationship(back_populates="two_factor_recovery_codes")
 
 
 class Role(Base):
@@ -297,7 +353,10 @@ class RestaurantMembership(Base):
     )
     role: Mapped[str] = mapped_column(String(16), nullable=False)
     branch_id: Mapped[UUID | None] = mapped_column(
-        Uuid(as_uuid=True), ForeignKey("branches.id", ondelete="SET NULL"), nullable=True
+        Uuid(as_uuid=True),
+        ForeignKey("branches.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
     )
     created_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
@@ -441,6 +500,11 @@ class WasteRecord(Base):
         CheckConstraint("length(trim(item_name)) > 0", name="ck_waste_item_name_not_blank"),
         CheckConstraint("length(trim(unit)) > 0", name="ck_waste_unit_not_blank"),
         CheckConstraint("length(trim(reason)) > 0", name="ck_waste_reason_not_blank"),
+        CheckConstraint(
+            "waste_category IN ('expired', 'over_preparation', 'spoilage', "
+            "'preparation_mistakes', 'damaged', 'unsold')",
+            name="ck_waste_record_category",
+        ),
         ForeignKeyConstraint(
             ["restaurant_id", "branch_id"],
             ["branches.restaurant_id", "branches.id"],
@@ -470,6 +534,12 @@ class WasteRecord(Base):
     quantity: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
     unit: Mapped[str] = mapped_column(String(32), nullable=False)
     reason: Mapped[str] = mapped_column(String(64), nullable=False)
+    waste_category: Mapped[str] = mapped_column(
+        String(40),
+        nullable=False,
+        default="over_preparation",
+        server_default=text("'over_preparation'"),
+    )
     created_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(UTC),
@@ -902,6 +972,9 @@ class Customer(Base):
     name: Mapped[str] = mapped_column(String(160), nullable=False)
     email: Mapped[str | None] = mapped_column(String(320))
     phone: Mapped[str | None] = mapped_column(String(32))
+    customer_category: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="regular", server_default=text("'regular'")
+    )
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -1207,9 +1280,14 @@ class PurchaseOrder(Base):
     __table_args__ = (
         UniqueConstraint("restaurant_id", "id", name="uq_purchase_orders_restaurant_id_id"),
         CheckConstraint(
-            "status IN ('draft', 'approved', 'rejected', 'submitted', "
-            "'partially_received', 'received', 'cancelled')",
+            "status IN ('draft', 'pending_approval', 'approved', 'rejected', 'submitted', "
+            "'ordered', 'partially_received', 'received', 'cancelled')",
             name="ck_purchase_order_status",
+        ),
+        CheckConstraint("tax_amount >= 0", name="ck_purchase_order_tax_nonnegative"),
+        CheckConstraint(
+            "payment_status IN ('unpaid', 'partial', 'paid')",
+            name="ck_purchase_order_payment_status",
         ),
         CheckConstraint("length(currency) = 3", name="ck_purchase_order_currency_length"),
         ForeignKeyConstraint(
@@ -1239,6 +1317,18 @@ class PurchaseOrder(Base):
     )
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="draft")
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    tax_amount: Mapped[Decimal] = mapped_column(
+        Numeric(18, 4),
+        nullable=False,
+        default=Decimal("0"),
+        server_default=text("0"),
+    )
+    payment_status: Mapped[str] = mapped_column(
+        String(24),
+        nullable=False,
+        default="unpaid",
+        server_default=text("'unpaid'"),
+    )
     ordered_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=text("CURRENT_TIMESTAMP")
     )
@@ -1553,6 +1643,12 @@ class Expense(Base):
     expense_date: Mapped[date] = mapped_column(Date, nullable=False)
     description: Mapped[str | None] = mapped_column(String(500))
     receipt_reference: Mapped[str | None] = mapped_column(String(255))
+    purchase_order_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("purchase_orders.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -2198,3 +2294,108 @@ class InventoryAlert(Base):
         DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class PaymentTransaction(Base):
+    __tablename__ = "payment_transactions"
+    __table_args__ = (
+        CheckConstraint(
+            "payment_method IN ('upi', 'card', 'cash', 'netbanking', 'wallet')",
+            name="ck_payment_tx_method",
+        ),
+        CheckConstraint(
+            "payment_status IN ('paid', 'failed', 'pending', 'refunded')",
+            name="ck_payment_tx_status",
+        ),
+        CheckConstraint("amount >= 0", name="ck_payment_tx_amount_nonnegative"),
+        CheckConstraint("length(currency) = 3", name="ck_payment_tx_currency_length"),
+        ForeignKeyConstraint(
+            ["restaurant_id", "branch_id"],
+            ["branches.restaurant_id", "branches.id"],
+            ondelete="RESTRICT",
+            name="fk_payment_tx_branch_restaurant",
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "order_id"],
+            ["orders.restaurant_id", "orders.id"],
+            ondelete="SET NULL",
+            name="fk_payment_tx_order_restaurant",
+        ),
+        Index("ix_payment_tx_restaurant_date", "restaurant_id", "transaction_date"),
+        Index("ix_payment_tx_restaurant_status", "restaurant_id", "payment_status"),
+        Index(
+            "uq_payment_tx_restaurant_ref",
+            "restaurant_id",
+            "reference_code",
+            unique=True,
+            postgresql_where=text("reference_code IS NOT NULL"),
+            sqlite_where=text("reference_code IS NOT NULL"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    restaurant_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("restaurants.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    branch_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    order_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    payment_method: Mapped[str] = mapped_column(String(24), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    payment_status: Mapped[str] = mapped_column(String(24), nullable=False, default="paid")
+    transaction_date: Mapped[date] = mapped_column(Date, nullable=False)
+    reference_code: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        nullable=False,
+        server_default=text("CURRENT_TIMESTAMP"),
+    )
+
+
+class MarketingCampaign(Base):
+    __tablename__ = "marketing_campaigns"
+    __table_args__ = (
+        CheckConstraint("length(trim(campaign_name)) > 0", name="ck_marketing_name_not_blank"),
+        CheckConstraint("spend >= 0", name="ck_marketing_spend_nonnegative"),
+        CheckConstraint("clicks >= 0 AND conversions >= 0", name="ck_marketing_counts_nonnegative"),
+        CheckConstraint("length(currency) = 3", name="ck_marketing_currency_length"),
+        ForeignKeyConstraint(
+            ["restaurant_id", "branch_id"],
+            ["branches.restaurant_id", "branches.id"],
+            ondelete="RESTRICT",
+            name="fk_marketing_branch_restaurant",
+        ),
+        Index("ix_marketing_campaigns_restaurant_date", "restaurant_id", "campaign_date"),
+        UniqueConstraint(
+            "restaurant_id",
+            "campaign_name",
+            "campaign_date",
+            name="uq_marketing_campaign_rest_name_date",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    restaurant_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("restaurants.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    branch_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    campaign_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    channel: Mapped[str] = mapped_column(String(48), nullable=False, default="digital")
+    spend: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    clicks: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    conversions: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    campaign_date: Mapped[date] = mapped_column(Date, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(UTC),
+        nullable=False,
+        server_default=text("CURRENT_TIMESTAMP"),
+    )

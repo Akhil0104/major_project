@@ -8,7 +8,6 @@ import { useAuth } from './features/auth/useAuth'
 import Workspace from './features/workspace/Workspace'
 
 const AnalyticsPage = lazy(() => import('./features/analytics/AnalyticsPage'))
-const CopilotPage = lazy(() => import('./features/copilot/CopilotPage'))
 const DashboardPage = lazy(() => import('./features/dashboard/DashboardPage'))
 const ExpensesPage = lazy(() => import('./features/expenses/ExpensesPage'))
 const IntelligenceRadarPage = lazy(() => import('./features/intelligence/IntelligenceRadarPage'))
@@ -43,7 +42,11 @@ const NotificationsPage = lazy(() =>
 )
 
 export function ApplicationRoutes() {
-  const { token } = useAuth()
+  const { token, initializing } = useAuth()
+
+  if (initializing && !token) {
+    return <PageSkeleton label="Restoring session..." />
+  }
 
   if (!token) {
     return <AuthPage />
@@ -78,7 +81,7 @@ export function ApplicationRoutes() {
           <Route path="demand" element={<Navigate to="/forecasts" replace />} />
           <Route path="ingredient-planner" element={<AnalyticsPage initialTab="ingredients" />} />
           <Route path="ai-insights" element={<IntelligenceRadarPage />} />
-          <Route path="copilot" element={<CopilotPage />} />
+          <Route path="copilot" element={<Navigate to="/dashboard" replace />} />
           <Route path="recommendations" element={<RecommendationsPage />} />
           <Route path="reports" element={<AnalyticsPage initialTab="reports" />} />
           <Route path="users" element={<UsersPage />} />

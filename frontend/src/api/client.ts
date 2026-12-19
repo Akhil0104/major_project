@@ -22,12 +22,31 @@ export function resolveApiBaseUrl(rawValue?: string): string {
 export const apiClient = axios.create({
   baseURL: resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL),
   timeout: 15_000,
+  withCredentials: true,
 })
 
 let accessToken: string | null = null
+let refreshSessionHandler: (() => Promise<string | null>) | null = null
+let inFlightRefresh: Promise<string | null> | null = null
 
 export function setAccessToken(token: string | null) {
   accessToken = token
+}
+
+export function registerRefreshHandler(handler: (() => Promise<string | null>) | null) {
+  refreshSessionHandler = handler
+}
+
+function isAuthBootstrapOrCredentialUrl(url?: string): boolean {
+  if (!url) return false
+  return (
+    url.includes('/auth/login') ||
+    url.includes('/auth/register') ||
+    url.includes('/auth/refresh') ||
+    url.includes('/auth/logout') ||
+    url.includes('/auth/two-factor/') ||
+    url.includes('/auth/password-reset/')
+  )
 }
 
 apiClient.interceptors.request.use((config) => {
@@ -36,6 +55,39 @@ apiClient.interceptors.request.use((config) => {
   }
   return config
 })
+
+apiClient.interceptors.response.use(
+  (response) => response,
+  async (error: unknown) => {
+    if (!axios.isAxiosError(error) || !error.config) {
+      return Promise.reject(error)
+    }
+    const status = error.response?.status
+    const config = error.config as typeof error.config & { _retry?: boolean }
+    if (
+      status !== 401 ||
+      config._retry ||
+      !refreshSessionHandler ||
+      isAuthBootstrapOrCredentialUrl(config.url)
+    ) {
+      return Promise.reject(error)
+    }
+
+    config._retry = true
+    if (!inFlightRefresh) {
+      inFlightRefresh = refreshSessionHandler().finally(() => {
+        inFlightRefresh = null
+      })
+    }
+    const nextToken = await inFlightRefresh
+    if (!nextToken) {
+      return Promise.reject(error)
+    }
+    config.headers = config.headers ?? {}
+    config.headers.Authorization = `Bearer ${nextToken}`
+    return apiClient(config)
+  },
+)
 
 export function getApiErrorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {

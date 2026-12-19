@@ -47,7 +47,12 @@ const branches: Branch[] = [
   },
 ]
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  document.documentElement.removeAttribute('data-theme')
+  document.documentElement.style.removeProperty('color-scheme')
+  localStorage.removeItem('bizmind-theme')
+})
 
 it('provides restaurant, branch, and date-range controls and disables empty branch selectors', () => {
   const onRestaurantChange = vi.fn()
@@ -135,6 +140,29 @@ it('renders grouped mobile navigation and closes after a route is chosen', () =>
   expect(onClose).toHaveBeenCalledOnce()
 })
 
+it('renders the role-aware profile and sign-out section', () => {
+  const onSignOut = vi.fn()
+
+  render(
+    <MemoryRouter>
+      <Sidebar
+        activeRole="analyst"
+        collapsed={false}
+        mobileOpen={false}
+        onClose={vi.fn()}
+        onSignOut={onSignOut}
+        onToggleCollapse={vi.fn()}
+        userEmail="analyst@example.com"
+      />
+    </MemoryRouter>,
+  )
+
+  expect(screen.getByRole('link', { name: 'Open profile' })).toBeTruthy()
+  expect(screen.getByText('ANALYST · PROFILE')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+  expect(onSignOut).toHaveBeenCalledOnce()
+})
+
 it('provides an accessible collapsed desktop navigation mode', () => {
   const onToggleCollapse = vi.fn()
 
@@ -152,4 +180,25 @@ it('provides an accessible collapsed desktop navigation mode', () => {
   expect(screen.getByRole('link', { name: 'Dashboard' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }))
   expect(onToggleCollapse).toHaveBeenCalledOnce()
+})
+
+it('toggles the application theme with an accessible control', () => {
+  document.documentElement.dataset.theme = 'light'
+
+  render(
+    <MemoryRouter>
+      <Sidebar
+        collapsed={false}
+        mobileOpen={false}
+        onClose={vi.fn()}
+        onToggleCollapse={vi.fn()}
+      />
+    </MemoryRouter>,
+  )
+
+  const toggle = screen.getByRole('button', { name: 'Switch to dark theme' })
+  expect(toggle.getAttribute('aria-pressed')).toBe('false')
+  fireEvent.click(toggle)
+  expect(document.documentElement.dataset.theme).toBe('dark')
+  expect(toggle.getAttribute('aria-pressed')).toBe('true')
 })

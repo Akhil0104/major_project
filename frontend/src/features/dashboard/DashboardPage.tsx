@@ -18,6 +18,7 @@ import {
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { getApiErrorMessage } from '../../api/client'
+import { getBiDashboard, type BiDashboardResponse } from '../../api/biAnalyticsApi'
 import { getExpenseSummary } from '../../api/expensesApi'
 import { getBranchInventory } from '../../api/inventoryApi'
 import {
@@ -27,6 +28,7 @@ import {
   getWasteSummary,
 } from '../../api/intelligenceApi'
 import { getOrders, getOrderSummary } from '../../api/ordersApi'
+import { getPurchaseOrders } from '../../api/procurementApi'
 import { getSalesSummary } from '../../api/salesApi'
 import type {
   BranchStockSummary,
@@ -36,13 +38,16 @@ import type {
   MenuProfitability,
   Order,
   OrderSummary,
+  PurchaseOrderRecord,
   SalesSummary,
   WasteSummary,
 } from '../../api/types'
 import {
   EmptyState,
   ErrorState,
+  PageCard,
   PageHeader,
+  MetricGrid,
   SecondaryButton,
   StatCard,
   StatusBadge,
@@ -51,7 +56,10 @@ import {
   ChartSkeleton,
   TableSkeleton,
 } from '../../components/Skeletons'
-import { StaggerContainer, StaggerItem } from '../../components/MotionPrimitives'
+import {
+  AnimatedNumber,
+  StaggerItem,
+} from '../../components/MotionPrimitives'
 import { dashboardDateRanges } from '../shared/dateRange'
 import DashboardInsights from './components/DashboardInsights'
 import { useWorkspace } from '../workspace/useWorkspace'
@@ -86,6 +94,8 @@ type DashboardSnapshot = {
   plan: Resource<IngredientPlan>
   branchInventory: BranchStockSummary | null
   expenseSummary: ExpenseSummary | null
+  biDashboard: BiDashboardResponse | null
+  purchaseOrders: PurchaseOrderRecord[] | null
 }
 
 async function loadResource<T>(request: Promise<T>): Promise<Resource<T>> {
@@ -130,16 +140,9 @@ function Panel({
   children: ReactNode
 }) {
   return (
-    <section className="min-w-0 rounded-2xl border border-bm-border bg-white p-5 shadow-bm-card sm:p-6">
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h4 className="font-semibold text-bm-text">{title}</h4>
-          {description && <p className="mt-1 text-xs leading-5 text-bm-muted">{description}</p>}
-        </div>
-        {action}
-      </div>
+    <PageCard actions={action} className="bm-bento-card min-w-0" description={description} title={title}>
       {children}
-    </section>
+    </PageCard>
   )
 }
 
@@ -236,6 +239,12 @@ function DashboardPage() {
       getExpenseSummary(restaurant.id, current.startDate, current.endDate, branchId).catch(
         () => null,
       ),
+      getBiDashboard(restaurant.id, {
+        start_date: current.startDate,
+        end_date: current.endDate,
+        branch_id: branchId,
+      }).catch(() => null),
+      getPurchaseOrders(restaurant.id, { branch_id: branchId, limit: 5 }).catch(() => null),
     ]).then(
       ([
         sales,
@@ -248,6 +257,8 @@ function DashboardPage() {
         plan,
         branchInventory,
         expenseSummary,
+        biDashboard,
+        purchaseOrders,
       ]) => {
         if (active) {
           setSnapshot({
@@ -263,6 +274,8 @@ function DashboardPage() {
               plan,
               branchInventory,
               expenseSummary,
+              biDashboard,
+              purchaseOrders,
             },
           })
         }
@@ -295,12 +308,28 @@ function DashboardPage() {
   const plan = data?.plan.data ?? null
   const branchInventory = data?.branchInventory ?? null
   const expenseSummary = data?.expenseSummary ?? null
+  const biKpis = data?.biDashboard?.kpis ?? null
+  const purchaseOrders = data?.purchaseOrders ?? null
   const forecastNeeds = plan?.items.filter((item) => Number(item.suggested_purchase_quantity) > 0) ?? []
   const revenueDetail = revenueComparison(data?.sales, data?.previousSales, loading)
   const currentRevenue = sales ? formatCurrency(sales.currency, sales.revenue) : loading ? 'Loading...' : '—'
   const noSalesRecorded = sales?.sales_line_count === 0
   const refresh = () => setRefreshVersion((version) => version + 1)
   const scopeLabel = selectedBranch ? `${restaurant.name} · ${selectedBranch.name}` : restaurant.name
+  const quickActions = [
+    { icon: Plus, label: 'Add sales', to: '/sales' },
+    { icon: ShoppingBag, label: 'Create order', to: '/orders' },
+    { icon: CookingPot, label: 'Add menu item', to: '/menu' },
+    { icon: Trash2, label: 'Record waste', to: '/waste' },
+    { icon: Package, label: 'Update inventory', to: '/ingredients' },
+    { icon: FileText, label: 'View reports', to: '/reports' },
+  ].filter(
+    (action) =>
+      restaurant.role !== 'analyst' ||
+      action.to === '/sales' ||
+      action.to === '/orders' ||
+      action.to === '/reports',
+  )
 
   return (
     <div className="space-y-8">
@@ -392,7 +421,7 @@ function DashboardPage() {
             </p>
           )}
         </div>
-        <StaggerContainer className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <MetricGrid className="sm:grid-cols-2 xl:grid-cols-3">
           <StaggerItem>
             <StatCard
               detail={sales?.sales_line_count === 0 ? 'No sales lines recorded in this period' : revenueDetail}
@@ -438,44 +467,68 @@ function DashboardPage() {
           </StaggerItem>
           <StaggerItem>
             <StatCard
-              detail="Historical cost-of-goods is not available from the current API."
+              detail={
+                biKpis?.gross_profit !== null && biKpis?.gross_profit !== undefined
+                  ? `COGS: ${formatCurrency(biKpis.currency, biKpis.cogs ?? '0')} · Margin: ${biKpis.gross_profit_margin ?? '0'}%`
+                  : 'Requires recipe cost data across sold items.'
+              }
               icon={<BarChart3 aria-hidden="true" size={18} />}
               label="Gross profit"
               value={
-                <UnavailableKpi
-                  reason="Complete historical cost-of-goods data is unavailable."
-                  value="Unavailable"
-                />
+                biKpis?.gross_profit !== null && biKpis?.gross_profit !== undefined ? (
+                  formatCurrency(biKpis.currency, biKpis.gross_profit)
+                ) : (
+                  <UnavailableKpi
+                    reason="Complete historical cost-of-goods data is unavailable."
+                    value="Unavailable"
+                  />
+                )
               }
             />
           </StaggerItem>
           <StaggerItem>
             <StatCard
-              detail="No complete historical ingredient-cost coverage metric is exposed."
+              detail={
+                biKpis?.food_cost_percentage !== null && biKpis?.food_cost_percentage !== undefined
+                  ? `Status: ${biKpis.food_cost_status === 'healthy' ? 'Healthy (<28%)' : biKpis.food_cost_status === 'warning' ? 'Monitor (28–35%)' : 'High (>35%)'}`
+                  : 'COGS divided by food revenue.'
+              }
               icon={<Package aria-hidden="true" size={18} />}
               label="Food cost percentage"
               value={
-                <UnavailableKpi
-                  reason="A verified restaurant-wide food-cost percentage is unavailable."
-                  value="Unavailable"
-                />
+                biKpis?.food_cost_percentage !== null && biKpis?.food_cost_percentage !== undefined ? (
+                  `${biKpis.food_cost_percentage}%`
+                ) : (
+                  <UnavailableKpi
+                    reason="A verified restaurant-wide food-cost percentage is unavailable."
+                    value="Unavailable"
+                  />
+                )
               }
             />
           </StaggerItem>
           <StaggerItem>
             <StatCard
-              detail="Waste quantity has no prepared-or-sold denominator."
+              detail={
+                biKpis?.waste_percentage !== null && biKpis?.waste_percentage !== undefined
+                  ? `Waste cost: ${formatCurrency(biKpis.currency, biKpis.total_waste_cost ?? '0')}`
+                  : 'Recorded ingredient waste cost vs revenue.'
+              }
               icon={<Trash2 aria-hidden="true" size={18} />}
               label="Food waste percentage"
               value={
-                <UnavailableKpi
-                  reason="The current API does not provide a waste percentage denominator."
-                  value="Unavailable"
-                />
+                biKpis?.waste_percentage !== null && biKpis?.waste_percentage !== undefined ? (
+                  `${biKpis.waste_percentage}%`
+                ) : (
+                  <UnavailableKpi
+                    reason="The current API does not provide a waste percentage denominator."
+                    value="Unavailable"
+                  />
+                )
               }
             />
           </StaggerItem>
-        </StaggerContainer>
+        </MetricGrid>
         {data?.sales.error && (
           <ErrorState
             message={data.sales.error}
@@ -520,7 +573,7 @@ function DashboardPage() {
             Charts and breakdowns use recorded sales lines, completed orders, and menu records.
           </p>
         </div>
-        <div className="grid gap-4 xl:grid-cols-2">
+        <div className="bm-bento-grid grid gap-4 xl:grid-cols-2">
           <Panel
             description="Two real period totals from the sales summary API; not a daily time series."
             title="Revenue period comparison"
@@ -601,7 +654,9 @@ function DashboardPage() {
                 <div>
                   <dt className="text-xs text-bm-muted">Waste cost</dt>
                   <dd className="mt-1 font-semibold text-bm-warning">
-                    {formatCurrency(expenseSummary.currency, expenseSummary.waste_cost)}
+                    <AnimatedNumber
+                      value={formatCurrency(expenseSummary.currency, expenseSummary.waste_cost)}
+                    />
                   </dd>
                 </div>
                 <div>
@@ -651,39 +706,6 @@ function DashboardPage() {
             )}
           </Panel>
 
-          {expenseSummary && (
-            <Panel
-              action={
-                <Link className="text-xs font-semibold text-bm-blue-700 hover:underline" to="/expenses">
-                  Manage expenses
-                </Link>
-              }
-              description="Operational expenses, ingredient waste cost, and net operating result."
-              title="Expenses & waste cost"
-            >
-              <dl className="grid grid-cols-3 gap-3 text-sm">
-                <div>
-                  <dt className="text-xs text-bm-muted">Expenses</dt>
-                  <dd className="mt-1 font-semibold text-bm-text">
-                    {formatCurrency(expenseSummary.currency, expenseSummary.total_expenses)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-bm-muted">Waste cost</dt>
-                  <dd className="mt-1 font-semibold text-bm-warning">
-                    {formatCurrency(expenseSummary.currency, expenseSummary.waste_cost)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-bm-muted">Net operating</dt>
-                  <dd className="mt-1 font-semibold text-bm-text">
-                    {formatCurrency(expenseSummary.currency, expenseSummary.net_operating_result)}
-                  </dd>
-                </div>
-              </dl>
-            </Panel>
-          )}
-
           <Panel
             description="Ranked by recorded units sold for menu items matched by name."
             title="Top-selling menu items"
@@ -710,7 +732,7 @@ function DashboardPage() {
             Inventory and waste information shown here is sourced from the selected restaurant's records.
           </p>
         </div>
-        <div className="grid gap-4 xl:grid-cols-2">
+        <div className="bm-bento-grid grid gap-4 xl:grid-cols-2">
           <Panel
             action={
               <Link className="text-xs font-semibold text-bm-blue-700 hover:underline" to="/ingredients">
@@ -747,7 +769,7 @@ function DashboardPage() {
                   {branchInventory ? (
                     branchInventory.low_stock_count > 0 ? (
                       <Link className="font-semibold text-bm-warning hover:underline" to="/inventory">
-                        {branchInventory.low_stock_count} low-stock branch alert
+                        <AnimatedNumber value={branchInventory.low_stock_count} /> low-stock branch alert
                         {branchInventory.low_stock_count === 1 ? '' : 's'} active
                       </Link>
                     ) : (
@@ -762,39 +784,6 @@ function DashboardPage() {
               </>
             )}
           </Panel>
-
-          {expenseSummary && (
-            <Panel
-              action={
-                <Link className="text-xs font-semibold text-bm-blue-700 hover:underline" to="/expenses">
-                  Manage expenses
-                </Link>
-              }
-              description="Operational expenses, ingredient waste cost, and net operating result."
-              title="Expenses & waste cost"
-            >
-              <dl className="grid grid-cols-3 gap-3 text-sm">
-                <div>
-                  <dt className="text-xs text-bm-muted">Expenses</dt>
-                  <dd className="mt-1 font-semibold text-bm-text">
-                    {formatCurrency(expenseSummary.currency, expenseSummary.total_expenses)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-bm-muted">Waste cost</dt>
-                  <dd className="mt-1 font-semibold text-bm-warning">
-                    {formatCurrency(expenseSummary.currency, expenseSummary.waste_cost)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-bm-muted">Net operating</dt>
-                  <dd className="mt-1 font-semibold text-bm-text">
-                    {formatCurrency(expenseSummary.currency, expenseSummary.net_operating_result)}
-                  </dd>
-                </div>
-              </dl>
-            </Panel>
-          )}
 
           <Panel
             action={
@@ -832,39 +821,6 @@ function DashboardPage() {
               </ul>
             )}
           </Panel>
-
-          {expenseSummary && (
-            <Panel
-              action={
-                <Link className="text-xs font-semibold text-bm-blue-700 hover:underline" to="/expenses">
-                  Manage expenses
-                </Link>
-              }
-              description="Operational expenses, ingredient waste cost, and net operating result."
-              title="Expenses & waste cost"
-            >
-              <dl className="grid grid-cols-3 gap-3 text-sm">
-                <div>
-                  <dt className="text-xs text-bm-muted">Expenses</dt>
-                  <dd className="mt-1 font-semibold text-bm-text">
-                    {formatCurrency(expenseSummary.currency, expenseSummary.total_expenses)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-bm-muted">Waste cost</dt>
-                  <dd className="mt-1 font-semibold text-bm-warning">
-                    {formatCurrency(expenseSummary.currency, expenseSummary.waste_cost)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-bm-muted">Net operating</dt>
-                  <dd className="mt-1 font-semibold text-bm-text">
-                    {formatCurrency(expenseSummary.currency, expenseSummary.net_operating_result)}
-                  </dd>
-                </div>
-              </dl>
-            </Panel>
-          )}
 
           <Panel
             action={
@@ -924,52 +880,56 @@ function DashboardPage() {
             )}
           </Panel>
 
-          {expenseSummary && (
-            <Panel
-              action={
-                <Link className="text-xs font-semibold text-bm-blue-700 hover:underline" to="/expenses">
-                  Manage expenses
-                </Link>
-              }
-              description="Operational expenses, ingredient waste cost, and net operating result."
-              title="Expenses & waste cost"
-            >
-              <dl className="grid grid-cols-3 gap-3 text-sm">
-                <div>
-                  <dt className="text-xs text-bm-muted">Expenses</dt>
-                  <dd className="mt-1 font-semibold text-bm-text">
-                    {formatCurrency(expenseSummary.currency, expenseSummary.total_expenses)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-bm-muted">Waste cost</dt>
-                  <dd className="mt-1 font-semibold text-bm-warning">
-                    {formatCurrency(expenseSummary.currency, expenseSummary.waste_cost)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-bm-muted">Net operating</dt>
-                  <dd className="mt-1 font-semibold text-bm-text">
-                    {formatCurrency(expenseSummary.currency, expenseSummary.net_operating_result)}
-                  </dd>
-                </div>
-              </dl>
-            </Panel>
-          )}
-
           <Panel
             action={
               <Link className="text-xs font-semibold text-bm-blue-700 hover:underline" to="/purchases">
                 Open purchases
               </Link>
             }
-            description="No purchase-order or receiving activity endpoint is currently registered."
+            description="Latest purchase orders and supplier stock receipts."
             title="Recent purchase activity"
           >
-            <EmptyState
-              description="Purchase activity cannot be displayed until purchase and receiving APIs are available."
-              title="Purchases are not connected"
-            />
+            {loading ? (
+              <TableSkeleton columns={3} label="Loading recent purchase orders..." rows={4} />
+            ) : !purchaseOrders || purchaseOrders.length === 0 ? (
+              <EmptyState
+                description="Create a purchase order under Purchases to track supplier approvals and deliveries."
+                title="No purchase orders recorded"
+              />
+            ) : (
+              <ul className="divide-y divide-bm-border">
+                {purchaseOrders.map((po) => (
+                  <li className="flex items-center justify-between gap-4 py-3 first:pt-0" key={po.id}>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-bm-text">
+                        {po.supplier_name ?? `PO #${po.id.slice(0, 8)}`}
+                      </p>
+                      <span className="text-xs text-bm-muted">
+                        {po.branch_name ?? 'Branch'} · {po.ordered_at.slice(0, 10)} · {po.items.length} items
+                      </span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <StatusBadge
+                        tone={
+                          po.status === 'received' || po.status === 'approved'
+                            ? 'success'
+                            : po.status === 'cancelled' || po.status === 'rejected'
+                              ? 'critical'
+                              : po.status === 'partially_received'
+                                ? 'warning'
+                                : 'info'
+                        }
+                      >
+                        {po.status.replace(/_/g, ' ')}
+                      </StatusBadge>
+                      <span className="text-sm font-semibold text-bm-text">
+                        {formatCurrency(po.currency, po.total_amount ?? po.total_ordered_cost)}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
           </Panel>
 
           <Panel
@@ -1011,39 +971,6 @@ function DashboardPage() {
               </ul>
             )}
           </Panel>
-
-          {expenseSummary && (
-            <Panel
-              action={
-                <Link className="text-xs font-semibold text-bm-blue-700 hover:underline" to="/expenses">
-                  Manage expenses
-                </Link>
-              }
-              description="Operational expenses, ingredient waste cost, and net operating result."
-              title="Expenses & waste cost"
-            >
-              <dl className="grid grid-cols-3 gap-3 text-sm">
-                <div>
-                  <dt className="text-xs text-bm-muted">Expenses</dt>
-                  <dd className="mt-1 font-semibold text-bm-text">
-                    {formatCurrency(expenseSummary.currency, expenseSummary.total_expenses)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-bm-muted">Waste cost</dt>
-                  <dd className="mt-1 font-semibold text-bm-warning">
-                    {formatCurrency(expenseSummary.currency, expenseSummary.waste_cost)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-bm-muted">Net operating</dt>
-                  <dd className="mt-1 font-semibold text-bm-text">
-                    {formatCurrency(expenseSummary.currency, expenseSummary.net_operating_result)}
-                  </dd>
-                </div>
-              </dl>
-            </Panel>
-          )}
         </div>
       </section>
 
@@ -1085,18 +1012,19 @@ function DashboardPage() {
           </h3>
           <p className="mt-1 text-sm text-bm-muted">Go directly to common restaurant workflows.</p>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <QuickAction icon={Plus} label="Add sales" to="/sales" />
-          <QuickAction icon={ShoppingBag} label="Create order" to="/orders" />
-          <QuickAction icon={CookingPot} label="Add menu item" to="/menu" />
-          <QuickAction icon={Trash2} label="Record waste" to="/waste" />
-          <QuickAction icon={Package} label="Update inventory" to="/ingredients" />
-          <QuickAction icon={FileText} label="View reports" to="/reports" />
+        <div className="bm-bento-grid grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {quickActions.map((action) => (
+            <QuickAction icon={action.icon} key={action.to} label={action.label} to={action.to} />
+          ))}
         </div>
       </section>
 
       <Suspense fallback={<ChartSkeleton />}>
-        <BiDashboardSection initialBranchId={selectedBranch?.id} restaurantId={restaurant.id} />
+        <BiDashboardSection
+          initialBranchId={selectedBranch?.id}
+          key={`${restaurant.id}:${selectedBranch?.id ?? 'all'}`}
+          restaurantId={restaurant.id}
+        />
       </Suspense>
     </div>
   )

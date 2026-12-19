@@ -87,12 +87,13 @@ function OrdersPage() {
   const [error, setError] = useState<string | null>(null)
   const [reloadToken, setReloadToken] = useState(0)
 
+  const branchScopeKey = `${restaurant.id}:${selectedBranchId}`
   const [branchSelection, setBranchSelection] = useState<{ syncKey: string; value: string }>({
-    syncKey: selectedBranchId,
+    syncKey: branchScopeKey,
     value: selectedBranchId || 'all',
   })
   const branchFilter =
-    branchSelection.syncKey === selectedBranchId
+    branchSelection.syncKey === branchScopeKey
       ? branchSelection.value
       : selectedBranchId || 'all'
   const [statusFilter, setStatusFilter] = useState<string>('all')
@@ -431,7 +432,7 @@ function OrdersPage() {
         </StaggerContainer>
       )}
 
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="bm-operation-toolbar flex flex-wrap items-end justify-between gap-3 p-4">
         <div className="w-full sm:max-w-xs">
           <SearchBar
             label="Search orders"
@@ -447,7 +448,7 @@ function OrdersPage() {
           <FilterDropdown
             label="Branch"
             onChange={(value) => {
-              setBranchSelection({ syncKey: selectedBranchId, value })
+              setBranchSelection({ syncKey: branchScopeKey, value })
               setPage(1)
             }}
             options={[
@@ -507,12 +508,14 @@ function OrdersPage() {
           description={`No orders recorded in ${restaurant.name} for the selected period and branch filter. Create a live order or import historical sales data.`}
           icon={ShoppingBasket}
           secondaryAction={
-            <Link
-              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-bm-border bg-white px-4 py-2 text-sm font-semibold text-bm-text transition hover:bg-slate-50"
-              to="/data"
-            >
-              Import sales data
-            </Link>
+            canManage ? (
+              <Link
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-bm-border bg-white px-4 py-2 text-sm font-semibold text-bm-text transition hover:bg-slate-50"
+                to="/data"
+              >
+                Import sales data
+              </Link>
+            ) : undefined
           }
           title="No orders yet"
         />

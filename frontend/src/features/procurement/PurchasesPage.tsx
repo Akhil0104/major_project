@@ -26,6 +26,7 @@ import {
   getSuppliers,
   receivePurchaseOrder,
   rejectPurchaseOrder,
+  requestApprovalPurchaseOrder,
   submitPurchaseOrder,
   updatePurchaseOrder,
 } from '../../api/procurementApi'
@@ -34,6 +35,7 @@ import type {
   InventoryTransactionRecord,
   OrderAuditEvent,
   ProcurementAnalyticsResponse,
+  PurchaseOrderPaymentStatus,
   PurchaseOrderRecord,
   PurchaseOrderStatus,
   ReorderSuggestionItem,
@@ -92,12 +94,13 @@ function PurchasesPage() {
     [branches],
   )
 
+  const branchScopeKey = `${restaurant.id}:${selectedBranchId}`
   const [branchSelection, setBranchSelection] = useState<{ syncKey: string; value: string }>({
-    syncKey: selectedBranchId,
+    syncKey: branchScopeKey,
     value: selectedBranchId || 'all',
   })
   const branchFilter =
-    branchSelection.syncKey === selectedBranchId
+    branchSelection.syncKey === branchScopeKey
       ? branchSelection.value
       : selectedBranchId || 'all'
   const activeBranchParam = branchFilter !== 'all' ? branchFilter : undefined
@@ -118,6 +121,8 @@ function PurchasesPage() {
   const [poBranchId, setPoBranchId] = useState('')
   const [poSupplierId, setPoSupplierId] = useState('')
   const [poExpectedDate, setPoExpectedDate] = useState('')
+  const [poTaxAmount, setPoTaxAmount] = useState('0')
+  const [poPaymentStatus, setPoPaymentStatus] = useState<PurchaseOrderPaymentStatus>('unpaid')
   const [poLines, setPoLines] = useState<PoLineDraft[]>([])
   const [poNotes, setPoNotes] = useState('')
   const [formError, setFormError] = useState<string | null>(null)
@@ -206,6 +211,8 @@ function PurchasesPage() {
     setPoBranchId(activeBranchParam ?? activeBranches[0]?.id ?? '')
     setPoSupplierId(prefill?.preferred_supplier_id ?? suppliers[0]?.id ?? '')
     setPoExpectedDate('')
+    setPoTaxAmount('0')
+    setPoPaymentStatus('unpaid')
     const firstIng = ingredients[0]
     setPoLines(
       prefill
@@ -236,6 +243,8 @@ function PurchasesPage() {
     setPoBranchId(po.branch_id)
     setPoSupplierId(po.supplier_id)
     setPoExpectedDate(po.expected_at ? po.expected_at.slice(0, 10) : '')
+    setPoTaxAmount(po.tax_amount ?? '0')
+    setPoPaymentStatus(po.payment_status ?? 'unpaid')
     setPoLines(
       po.items.map((item) => ({
         ingredient_id: item.ingredient_id,
@@ -295,12 +304,18 @@ function PurchasesPage() {
         return
       }
     }
+    if (!isValidNonNegativeDecimal(poTaxAmount || '0')) {
+      setFormError('Tax amount must be zero or positive.')
+      return
+    }
     const expectedIso = poExpectedDate ? `${poExpectedDate}T12:00:00Z` : null
     setSaving(true)
     try {
       if (editingPo) {
         await updatePurchaseOrder(restaurant.id, editingPo.id, {
           expected_at: expectedIso,
+          tax_amount: (poTaxAmount || '0').trim(),
+          payment_status: poPaymentStatus,
           notes: poNotes.trim() || null,
           items: poLines.map((line) => ({
             ingredient_id: line.ingredient_id,
@@ -314,6 +329,8 @@ function PurchasesPage() {
           branch_id: poBranchId,
           supplier_id: poSupplierId,
           expected_at: expectedIso,
+          tax_amount: (poTaxAmount || '0').trim(),
+          payment_status: poPaymentStatus,
           notes: poNotes.trim() || null,
           items: poLines.map((line) => ({
             ingredient_id: line.ingredient_id,
@@ -329,6 +346,26 @@ function PurchasesPage() {
       setFormError(getApiErrorMessage(err))
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function handleRequestApprovalPo(po: PurchaseOrderRecord) {
+    try {
+      await requestApprovalPurchaseOrder(restaurant.id, po.id)
+      setToast('Purchase order sent for approval.')
+      await refreshData()
+    } catch (err) {
+      setError(getApiErrorMessage(err))
+    }
+  }
+
+  async function handleMarkPaidPo(po: PurchaseOrderRecord) {
+    try {
+      await updatePurchaseOrder(restaurant.id, po.id, { payment_status: 'paid' })
+      setToast('Purchase order payment marked as paid.')
+      await refreshData()
+    } catch (err) {
+      setError(getApiErrorMessage(err))
     }
   }
 
@@ -460,11 +497,21 @@ function PurchasesPage() {
     },
     {
       key: 'cost',
-      header: 'Total cost',
+      header: 'Total amount',
       render: (po) => (
-        <span className="font-semibold text-bm-text">
-          {formatMoney(po.currency, po.total_ordered_cost)}
-        </span>
+        <div>
+          <span className="font-semibold text-bm-text">
+            {formatMoney(po.currency, po.total_amount ?? po.total_ordered_cost)}
+          </span>
+          {Number(po.tax_amount ?? 0) > 0 && (
+            <p className="text-[11px] text-bm-muted">
+              Incl. tax {formatMoney(po.currency, po.tax_amount ?? '0')}
+            </p>
+          )}
+          <p className="mt-0.5 text-[11px] capitalize text-bm-muted">
+            Payment: {po.payment_status ?? 'unpaid'}
+          </p>
+        </div>
       ),
     },
     {
@@ -490,6 +537,13 @@ function PurchasesPage() {
                 <Pencil aria-hidden="true" size={14} />
                 Edit
               </SecondaryButton>
+              <SecondaryButton onClick={() => void handleRequestApprovalPo(po)} type="button">
+                Request approval
+              </SecondaryButton>
+            </>
+          )}
+          {canManage && (po.status === 'draft' || po.status === 'pending_approval') && (
+            <>
               <SecondaryButton onClick={() => void handleApprovePo(po)} type="button">
                 <CheckCircle2 aria-hidden="true" size={14} />
                 Approve
@@ -507,20 +561,34 @@ function PurchasesPage() {
               </SecondaryButton>
             </>
           )}
-          {canManage && (po.status === 'draft' || po.status === 'approved') && (
+          {canManage && (po.status === 'draft' || po.status === 'approved' || po.status === 'ordered') && (
             <SecondaryButton onClick={() => void handleSubmitPo(po)} type="button">
               <Send aria-hidden="true" size={14} />
               Submit
             </SecondaryButton>
           )}
-          {canManage && (po.status === 'submitted' || po.status === 'partially_received') && (
+          {canManage &&
+            (po.status === 'submitted' ||
+              po.status === 'ordered' ||
+              po.status === 'partially_received') && (
             <PrimaryButton onClick={() => openReceive(po)} type="button">
               <PackageCheck aria-hidden="true" size={14} />
               Receive
             </PrimaryButton>
           )}
           {canManage &&
-            (po.status === 'draft' || po.status === 'approved' || po.status === 'submitted') && (
+            (po.status === 'partially_received' || po.status === 'received') &&
+            po.payment_status !== 'paid' && (
+              <SecondaryButton onClick={() => void handleMarkPaidPo(po)} type="button">
+                Mark paid
+              </SecondaryButton>
+            )}
+          {canManage &&
+            (po.status === 'draft' ||
+              po.status === 'pending_approval' ||
+              po.status === 'approved' ||
+              po.status === 'submitted' ||
+              po.status === 'ordered') && (
               <SecondaryButton onClick={() => void handleCancelPo(po)} type="button">
                 <XCircle aria-hidden="true" size={14} />
                 Cancel
@@ -538,6 +606,16 @@ function PurchasesPage() {
   return (
     <div className="space-y-6">
       {toast && <ToastNotification message={toast} onDismiss={() => setToast(null)} tone="success" />}
+
+      {!canManage && (
+        <div
+          className="rounded-xl border border-bm-border bg-slate-50 px-4 py-3 text-sm text-bm-muted"
+          role="status"
+        >
+          Read-only access: your role can inspect suppliers and purchase orders, but only owners
+          and managers can create or change them.
+        </div>
+      )}
 
       <PageHeader
         actions={
@@ -650,10 +728,10 @@ function PurchasesPage() {
         />
       ) : (
         <section className="rounded-2xl border border-bm-border bg-white p-5 shadow-bm-card">
-          <div className="mb-4 flex flex-wrap items-end gap-3">
+          <div className="bm-operation-toolbar mb-4 flex flex-wrap items-end gap-3 p-4">
             <FilterDropdown
               label="Branch"
-              onChange={(value) => setBranchSelection({ syncKey: selectedBranchId, value })}
+              onChange={(value) => setBranchSelection({ syncKey: branchScopeKey, value })}
               options={[
                 { value: 'all', label: 'All branches' },
                 ...branches.map((branch) => ({
@@ -691,14 +769,14 @@ function PurchasesPage() {
                     <Plus aria-hidden="true" size={16} />
                     Create purchase order
                   </PrimaryButton>
-                ) : (
+                ) : canManage ? (
                   <Link
                     className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-bm-blue-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-bm-blue-800"
                     to="/suppliers"
                   >
                     Manage suppliers
                   </Link>
-                )
+                ) : undefined
               }
               description="Create a purchase order once you have an active branch, supplier, and ingredient."
               icon={PackageCheck}
@@ -846,12 +924,32 @@ function PurchasesPage() {
             ))}
           </div>
 
-          <FormInput
-            label="Expected delivery date (optional)"
-            onChange={(event) => setPoExpectedDate(event.target.value)}
-            type="date"
-            value={poExpectedDate}
-          />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <FormInput
+              label="Expected delivery date"
+              onChange={(event) => setPoExpectedDate(event.target.value)}
+              type="date"
+              value={poExpectedDate}
+            />
+            <FormInput
+              label="Tax amount"
+              onChange={(event) => setPoTaxAmount(event.target.value)}
+              step="any"
+              type="number"
+              value={poTaxAmount}
+            />
+            <FormSelect
+              label="Payment status"
+              onChange={(event) =>
+                setPoPaymentStatus(event.target.value as PurchaseOrderPaymentStatus)
+              }
+              value={poPaymentStatus}
+            >
+              <option value="unpaid">Unpaid</option>
+              <option value="partial">Partial</option>
+              <option value="paid">Paid</option>
+            </FormSelect>
+          </div>
           <FormInput
             label="Notes (optional)"
             onChange={(event) => setPoNotes(event.target.value)}
