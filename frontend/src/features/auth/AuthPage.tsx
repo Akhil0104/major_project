@@ -512,7 +512,9 @@ function AuthPage() {
 
               <form className="mt-7 space-y-5" noValidate onSubmit={handleLoginOrRegister}>
                 <FormInput
+                  autoCapitalize="none"
                   autoComplete="email"
+                  autoCorrect="off"
                   error={fieldError('email')}
                   id="auth-email"
                   label="Email address"
@@ -522,6 +524,7 @@ function AuthPage() {
                   }}
                   placeholder="name@restaurant.com"
                   required
+                  spellCheck={false}
                   type="email"
                   value={email}
                 />
@@ -777,7 +780,9 @@ function AuthPage() {
               </div>
               <form className="space-y-5" noValidate onSubmit={(e) => void handleStartRecovery(e)}>
                 <FormInput
+                  autoCapitalize="none"
                   autoComplete="email"
+                  autoCorrect="off"
                   error={fieldError('email')}
                   id="recovery-email"
                   label="Email address"
@@ -787,6 +792,7 @@ function AuthPage() {
                   }}
                   placeholder="name@restaurant.com"
                   required
+                  spellCheck={false}
                   type="email"
                   value={email}
                 />
